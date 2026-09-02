@@ -66,13 +66,13 @@ class MiniClockWindow(QWidget):
         # 第二行：字体比例 + 任务文字颜色
         controls = QHBoxLayout()
         controls.setSpacing(4)
-        font_less = QPushButton("A−")
-        font_less.setFixedWidth(40)
+        font_less = QPushButton("−")
+        font_less.setFixedWidth(32)
         font_less.setToolTip("调小字体")
         font_less.clicked.connect(lambda: self._change_font_scale(-FONT_SCALE_STEP))
         controls.addWidget(font_less)
-        font_more = QPushButton("A+")
-        font_more.setFixedWidth(40)
+        font_more = QPushButton("+")
+        font_more.setFixedWidth(32)
         font_more.setToolTip("调大字体")
         font_more.clicked.connect(lambda: self._change_font_scale(FONT_SCALE_STEP))
         controls.addWidget(font_more)
@@ -150,7 +150,6 @@ class MiniClockWindow(QWidget):
             " font-weight: bold; }"
         )
         self._scale_label.setText(f"{int(round(scale * 100))}%")
-        self._title_label.setText(f"小窗 {int(round(scale * 100))}% · {task_color}")
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
