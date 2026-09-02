@@ -44,6 +44,10 @@ class TaskManager(QObject):
         super().__init__(parent)
         self._tasks: list[Task] = []
         self.ringtone_path: str = ""
+        # 小窗字体比例系数（1.0=默认，>1 更大，<1 更小）
+        self.mini_font_scale: float = 1.0
+        # 小窗任务文字颜色（默认深蓝，比灰色清晰）
+        self.mini_task_color: str = "#1f6feb"
         self._file = self._data_file()
         self._tick = QTimer(self)
         self._tick.setInterval(TICK_MS)
@@ -73,6 +77,8 @@ class TaskManager(QObject):
                 task.worked_ms = int(item.get("worked_ms", 0))
                 self._tasks.append(task)
             self.ringtone_path = str(data.get("ringtone", ""))
+            self.mini_font_scale = float(data.get("mini_font_scale", 1.0))
+            self.mini_task_color = str(data.get("mini_task_color", "#1f6feb"))
         except (json.JSONDecodeError, OSError, ValueError):
             # 数据损坏时忽略，保留空清单
             pass
@@ -90,6 +96,8 @@ class TaskManager(QObject):
                     for t in self._tasks
                 ],
                 "ringtone": self.ringtone_path,
+                "mini_font_scale": self.mini_font_scale,
+                "mini_task_color": self.mini_task_color,
             }
             self._file.write_text(
                 json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -99,6 +107,16 @@ class TaskManager(QObject):
 
     def set_ringtone(self, path: str | None) -> None:
         self.ringtone_path = path or ""
+        self.save()
+
+    def set_mini_font_scale(self, scale: float) -> None:
+        """设置小窗字体比例系数。"""
+        self.mini_font_scale = round(max(0.4, min(2.5, float(scale))), 2)
+        self.save()
+
+    def set_mini_task_color(self, color: str) -> None:
+        """设置小窗任务文字颜色（如 '#1f6feb'）。"""
+        self.mini_task_color = color
         self.save()
 
     # ---------- 任务管理 ----------
