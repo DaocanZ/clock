@@ -29,6 +29,7 @@ class MiniClockWindow(QWidget):
         self._manager = manager
         self._on_expand = on_expand
 
+        self.setObjectName("miniWindow")
         self.setWindowTitle("我的时钟 · 小窗")
         # 始终置顶；Qt.Tool 使任务栏不出现独立条目
         self.setWindowFlags(Qt.Window | Qt.WindowStaysOnTopHint | Qt.Tool)
@@ -93,11 +94,11 @@ class MiniClockWindow(QWidget):
         time_size = max(13, min(110, int(h * 0.48)))
         self._time_label.setStyleSheet(
             f"QLabel {{ font-size: {time_size}px; font-weight: bold;"
-            " font-family: Consolas; color: #1f6feb; }"
+            " font-family: Consolas; color: #2f6bdf; }"
         )
         task_size = max(10, min(16, int(h * 0.09)))
         self._task_label.setStyleSheet(
-            f"QLabel {{ font-size: {task_size}px; color: #444; }}"
+            f"QLabel {{ font-size: {task_size}px; color: #57606a; }}"
         )
 
     def resizeEvent(self, event) -> None:

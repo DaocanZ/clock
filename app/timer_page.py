@@ -4,8 +4,10 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QComboBox,
+    QFrame,
     QHBoxLayout,
     QLabel,
+    QProgressBar,
     QPushButton,
     QSpinBox,
     QVBoxLayout,
@@ -14,9 +16,12 @@ from PySide6.QtWidgets import (
 
 from .task import Task, TaskManager, format_ms
 
+_COUNTDOWN_COLOR = "#2f6bdf"     # 计时中 / 待开始：主色蓝
+_COUNTDOWN_COLOR_END = "#d1242f"  # 已结束：红
+
 
 class TimerPage(QWidget):
-    """大屏倒计时视图。选中任务 + 设定时长后开始，结束时用闹钟提示完成该任务。"""
+    """大屏倒计时视图。选中任务 + 设定时长后开始，结束时由主窗口统一弹出闹钟提醒。"""
 
     def __init__(self, manager: TaskManager, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -25,17 +30,19 @@ class TimerPage(QWidget):
         self._suppress = False
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(20, 20, 20, 20)
+        root.setContentsMargins(24, 20, 24, 20)
         root.setSpacing(12)
 
         title = QLabel("计时")
-        title.setStyleSheet("QLabel { font-size: 22px; font-weight: bold; }")
+        title.setObjectName("pageTitle")
         root.addWidget(title)
 
         # 选择任务行
         picker = QHBoxLayout()
+        picker.setSpacing(8)
         picker.addWidget(QLabel("任务："))
         self._combo = QComboBox()
+        self._combo.setMinimumWidth(200)
         self._combo.currentIndexChanged.connect(self._on_selection_changed)
         picker.addWidget(self._combo, 1)
 
@@ -44,51 +51,71 @@ class TimerPage(QWidget):
         self._min_spin = QSpinBox()
         self._min_spin.setRange(0, 999)
         self._min_spin.setSuffix(" 分")
+        self._min_spin.setFixedWidth(84)
+        self._min_spin.setAlignment(Qt.AlignRight)
         self._min_spin.valueChanged.connect(self._on_duration_editing)
         picker.addWidget(self._min_spin)
         self._sec_spin = QSpinBox()
         self._sec_spin.setRange(0, 59)
         self._sec_spin.setSuffix(" 秒")
+        self._sec_spin.setFixedWidth(84)
+        self._sec_spin.setAlignment(Qt.AlignRight)
         self._sec_spin.valueChanged.connect(self._on_duration_editing)
         picker.addWidget(self._sec_spin)
         root.addLayout(picker)
 
-        # 大屏倒计时区
-        card = QVBoxLayout()
+        # 大屏倒计时卡片
+        card = QFrame()
+        card.setObjectName("timerCard")
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(24, 20, 24, 24)
+        card_layout.setSpacing(6)
+
+        card_layout.addStretch(1)
         self._task_label = QLabel("—")
         self._task_label.setAlignment(Qt.AlignCenter)
-        self._task_label.setStyleSheet("QLabel { font-size: 18px; color: #666; }")
-        card.addWidget(self._task_label)
+        self._task_label.setStyleSheet("QLabel { font-size: 17px; color: #57606a; }")
+        card_layout.addWidget(self._task_label)
 
         self._countdown_label = QLabel("00:00")
         self._countdown_label.setAlignment(Qt.AlignCenter)
         self._countdown_label.setStyleSheet(
             "QLabel { font-size: 84px; font-weight: bold; font-family: Consolas;"
-            " color: #1f6feb; }"
+            f" color: {_COUNTDOWN_COLOR}; }}"
         )
-        card.addWidget(self._countdown_label)
-        root.addLayout(card, 1)
+        card_layout.addWidget(self._countdown_label)
+        card_layout.addSpacing(14)
+
+        # 计时进度条（随剩余时间推进）
+        self._progress = QProgressBar()
+        self._progress.setRange(0, 100)
+        self._progress.setValue(0)
+        self._progress.setTextVisible(False)
+        self._progress.setFixedHeight(8)
+        card_layout.addWidget(self._progress)
+        card_layout.addStretch(1)
+        root.addWidget(card, 1)
 
         # 控制按钮
         controls = QHBoxLayout()
         controls.addStretch(1)
         self._toggle_btn = QPushButton("开始")
-        self._toggle_btn.setMinimumSize(110, 44)
+        self._toggle_btn.setProperty("variant", "primary")
+        self._toggle_btn.setMinimumSize(120, 46)
         self._toggle_btn.clicked.connect(self._on_toggle)
         controls.addWidget(self._toggle_btn)
 
         self._reset_btn = QPushButton("重置")
-        self._reset_btn.setMinimumSize(90, 44)
+        self._reset_btn.setMinimumSize(96, 46)
         self._reset_btn.clicked.connect(self._on_reset)
         controls.addWidget(self._reset_btn)
         controls.addStretch(1)
         root.addLayout(controls)
 
-        # 数据信号
+        # 数据信号（倒计时结束的闹钟提醒由主窗口统一处理）
         manager.taskAdded.connect(self._reload_combo)
         manager.taskRemoved.connect(self._on_task_removed)
         manager.taskUpdated.connect(self._on_task_updated)
-        manager.timerFinished.connect(self._on_timer_finished)
 
         self._reload_combo()
 
@@ -116,6 +143,7 @@ class TimerPage(QWidget):
         if task is None:
             self._task_label.setText("—")
             self._countdown_label.setText("00:00")
+            self._progress.setValue(0)
             return
         self._task_label.setText(task.name)
         self._sync_duration_spins(task)
@@ -182,14 +210,26 @@ class TimerPage(QWidget):
 
     def _render(self, task: Task) -> None:
         self._countdown_label.setText(format_ms(task.remaining_ms))
+
+        # 进度：已完成比例（无时长或已重置为 0）
+        total_ms = task.total_seconds * 1000
+        if total_ms > 0:
+            ratio = 1.0 - task.remaining_ms / total_ms
+            self._progress.setValue(int(round(max(0.0, min(1.0, ratio)) * 100)))
+        else:
+            self._progress.setValue(0)
+
+        # 结束后大字变红提示
+        ended = task.total_seconds > 0 and task.remaining_ms <= 0
+        color = _COUNTDOWN_COLOR_END if ended else _COUNTDOWN_COLOR
+        self._countdown_label.setStyleSheet(
+            "QLabel { font-size: 84px; font-weight: bold; font-family: Consolas;"
+            f" color: {color}; }}"
+        )
+
         if task.running:
             self._toggle_btn.setText("暂停")
         elif task.remaining_ms > 0:
             self._toggle_btn.setText("继续")
         else:
             self._toggle_btn.setText("开始")
-
-    def _on_timer_finished(self, task: Task) -> None:
-        if task.id == self._selected_id:
-            self._render(task)
-        TimerAlertDialog(task.name, self).exec()

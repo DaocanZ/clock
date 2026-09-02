@@ -106,7 +106,8 @@ class TaskManager(QObject):
         task = Task(name=name)
         # 新任务默认 10 分钟，避免每次手动调整
         self.set_duration(task, DEFAULT_TOTAL_SECONDS)
-        self._tasks.append(task)
+        # 新任务插入最上方：列表顺序即显示顺序（持久化顺序一致）
+        self._tasks.insert(0, task)
         self.taskAdded.emit(task)
         self.save()
         return task

@@ -31,30 +31,34 @@ class TimerAlertDialog(QDialog):
         ringtone_path: str = "",
     ) -> None:
         super().__init__(parent)
+        self.setObjectName("alertDialog")
         self.setWindowTitle("时间到")
         self.setWindowFlags(
             Qt.Dialog | Qt.WindowStaysOnTopHint | Qt.CustomizeWindowHint
         )
         self.setModal(True)
-        self.resize(420, 220)
+        self.resize(440, 240)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(30, 30, 30, 30)
+        layout.setContentsMargins(32, 32, 32, 28)
         layout.setSpacing(16)
 
         title = QLabel("⏰ 时间到！")
-        title.setStyleSheet("QLabel { font-size: 40px; font-weight: bold; color: #d1242f; }")
+        title.setStyleSheet(
+            "QLabel { font-size: 38px; font-weight: bold; color: #d1242f; }"
+        )
         title.setAlignment(Qt.AlignCenter)
         layout.addWidget(title)
 
         body = QLabel(f"倒计时结束，现在请完成任务：\n\n<b>{task_name}</b>")
         body.setTextFormat(Qt.RichText)
-        body.setStyleSheet("QLabel { font-size: 20px; }")
+        body.setStyleSheet("QLabel { font-size: 19px; color: #1f2328; }")
         body.setAlignment(Qt.AlignCenter)
-        layout.addWidget(body)
+        layout.addWidget(body, 1)
 
         btn = QPushButton("知道了")
-        btn.setMinimumHeight(40)
+        btn.setProperty("variant", "primary")
+        btn.setMinimumHeight(44)
         btn.clicked.connect(self.accept)
         layout.addWidget(btn)
 
