@@ -32,11 +32,13 @@ class MiniClockWindow(QWidget):
         self,
         manager: TaskManager,
         on_expand: callable,
+        on_minimize: callable | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._manager = manager
         self._on_expand = on_expand
+        self._on_minimize = on_minimize
 
         self.setObjectName("miniWindow")
         self.setWindowTitle("我的时钟 · 小窗")
@@ -160,6 +162,8 @@ class MiniClockWindow(QWidget):
         self._on_expand()
 
     def closeEvent(self, event) -> None:
-        # 关闭小窗即回到主窗口，而不是退出
-        self._on_expand()
+        # 关闭小窗：隐藏并最小化到系统托盘（若提供回调），而不是退出
+        self.hide()
+        if self._on_minimize is not None:
+            self._on_minimize()
         event.ignore()

@@ -1,12 +1,17 @@
 """主窗口：聚合任务清单页与计时页，并提供铃声设置菜单。"""
 from __future__ import annotations
 
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QBrush, QColor, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
+    QApplication,
     QFileDialog,
     QLayout,
     QMainWindow,
+    QMenu,
     QMenuBar,
     QMessageBox,
+    QSystemTrayIcon,
     QTabWidget,
 )
 
@@ -34,6 +39,23 @@ class MainWindow(QMainWindow):
         # 任何任务倒计时结束都弹出闹钟提醒
         self._manager.timerFinished.connect(self._on_timer_finished)
         self._mini: MiniClockWindow | None = None
+        self._tray: QSystemTrayIcon | None = None
+        icon = self._make_clock_icon()
+        self.setWindowIcon(icon)
+        if QSystemTrayIcon.isSystemTrayAvailable():
+            self._tray = QSystemTrayIcon(icon, self)
+            self._tray.setToolTip("我的时钟")
+            tray_menu = QMenu()
+            act_main = tray_menu.addAction("打开主窗口")
+            act_main.triggered.connect(self._exit_mini)
+            act_mini = tray_menu.addAction("打开小窗")
+            act_mini.triggered.connect(self._enter_mini)
+            tray_menu.addSeparator()
+            act_quit = tray_menu.addAction("退出")
+            act_quit.triggered.connect(QApplication.quit)
+            self._tray.setContextMenu(tray_menu)
+            self._tray.activated.connect(self._on_tray_activated)
+            self._tray.show()
 
         self._tabs = QTabWidget()
         self._tabs.addTab(TasksPage(self._manager), "任务清单")
@@ -110,7 +132,9 @@ class MainWindow(QMainWindow):
 
     def _enter_mini(self) -> None:
         if self._mini is None:
-            self._mini = MiniClockWindow(self._manager, self._exit_mini)
+            self._mini = MiniClockWindow(
+                self._manager, self._exit_mini, on_minimize=self._on_minimize_to_tray
+            )
         # 隐藏主窗口，显示始终置顶小窗
         self.hide()
         self._mini.show()
@@ -123,6 +147,53 @@ class MainWindow(QMainWindow):
         self.showNormal()
         self.raise_()
         self.activateWindow()
+
+    def _on_minimize_to_tray(self) -> None:
+        """最小化到系统托盘（右下角后台驻留）。"""
+        if self._mini is not None:
+            self._mini.hide()
+        self.hide()
+        if self._tray is not None:
+            self._tray.showMessage(
+                "我的时钟",
+                "已最小化到系统托盘，可从托盘图标恢复。",
+                QSystemTrayIcon.MessageIcon.Information,
+                1800,
+            )
+
+    def _on_tray_activated(self, reason) -> None:
+        if reason in (
+            QSystemTrayIcon.ActivationReason.Trigger,
+            QSystemTrayIcon.ActivationReason.DoubleClick,
+        ):
+            self._exit_mini()
+
+    def closeEvent(self, event) -> None:
+        # 主窗口点"关闭"也最小化到托盘，而不是直接退出
+        if self._tray is not None:
+            self._on_minimize_to_tray()
+            event.ignore()
+            return
+        super().closeEvent(event)
+
+    @staticmethod
+    def _make_clock_icon(size: int = 64) -> QIcon:
+        """生成一个简易时钟图标，用于窗口与托盘。"""
+        pm = QPixmap(size, size)
+        pm.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pm)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setBrush(QBrush(QColor("#2f6bdf")))
+        painter.setPen(QPen(QColor("#1f4fa0"), size * 0.04))
+        painter.drawEllipse(3, 3, size - 6, size - 6)
+        painter.setPen(
+            QPen(QColor("white"), size * 0.08, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+        )
+        c = size / 2
+        painter.drawLine(c, c, c, size * 0.30)        # 时针位置 12 点
+        painter.drawLine(c, c, size * 0.72, c)        # 分针位置 3 点
+        painter.end()
+        return QIcon(pm)
 
     def _on_timer_finished(self, task: Task) -> None:
         TimerAlertDialog(task.name, self, self._manager.ringtone_path).exec()
