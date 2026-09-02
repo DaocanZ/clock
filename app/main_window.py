@@ -35,10 +35,11 @@ class MainWindow(QMainWindow):
         self._manager.timerFinished.connect(self._on_timer_finished)
         self._mini: MiniClockWindow | None = None
 
-        tabs = QTabWidget()
-        tabs.addTab(TasksPage(self._manager), "任务清单")
-        tabs.addTab(TimerPage(self._manager), "计时")
-        self.setCentralWidget(tabs)
+        self._tabs = QTabWidget()
+        self._tabs.addTab(TasksPage(self._manager), "任务清单")
+        self._timer_page = TimerPage(self._manager)
+        self._tabs.addTab(self._timer_page, "计时")
+        self.setCentralWidget(self._tabs)
         # 取消最小尺寸限制：布局不强制派生最小尺寸，允许任意缩小
         self.centralWidget().setMinimumSize(MIN_WINDOW_SIZE[0], MIN_WINDOW_SIZE[1])
         if self.layout() is not None:
@@ -125,3 +126,11 @@ class MainWindow(QMainWindow):
 
     def _on_timer_finished(self, task: Task) -> None:
         TimerAlertDialog(task.name, self, self._manager.ringtone_path).exec()
+        # 用户点"确定"后：切回主窗口并定位到"计时"页，自然进入下一个倒计时
+        if self._mini is not None and self._mini.isVisible():
+            self._exit_mini()
+        else:
+            self.showNormal()
+            self.raise_()
+            self.activateWindow()
+        self._tabs.setCurrentWidget(self._timer_page)
