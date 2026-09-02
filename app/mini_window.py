@@ -52,40 +52,40 @@ class MiniClockWindow(QWidget):
         # 不依赖内容推导最小尺寸，实现任意缩放
         layout.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
 
-        # 顶栏：标题靠左，按钮组靠右，随窗口一起伸缩
+        # 第一行：右上角回到主窗口
         header = QHBoxLayout()
-        header.setSpacing(4)
-        self._title_label = QLabel("小窗")
-        self._title_label.setStyleSheet("QLabel { font-size: 11px; color: #888; }")
-        header.addWidget(self._title_label)
         header.addStretch(1)
+        expand_btn = QPushButton("⌂ 回到主窗口")
+        expand_btn.clicked.connect(self._expand)
+        header.addWidget(expand_btn)
+        layout.addLayout(header)
 
+        # 第二行：字体比例 + 任务文字颜色
+        controls = QHBoxLayout()
+        controls.setSpacing(4)
         font_less = QPushButton("小")
         font_less.setMinimumWidth(44)
         font_less.setToolTip("调小字体")
         font_less.clicked.connect(lambda: self._change_font_scale(-FONT_SCALE_STEP))
-        header.addWidget(font_less)
+        controls.addWidget(font_less)
 
         self._scale_label = QLabel("100%")
         self._scale_label.setStyleSheet("QLabel { font-size: 11px; color: #888; }")
-        header.addWidget(self._scale_label)
+        controls.addWidget(self._scale_label)
 
         font_more = QPushButton("大")
         font_more.setMinimumWidth(44)
         font_more.setToolTip("调大字体")
         font_more.clicked.connect(lambda: self._change_font_scale(FONT_SCALE_STEP))
-        header.addWidget(font_more)
+        controls.addWidget(font_more)
 
         color_btn = QPushButton("颜色")
         color_btn.setMinimumWidth(52)
         color_btn.setToolTip("修改任务文字颜色")
         color_btn.clicked.connect(self._pick_color)
-        header.addWidget(color_btn)
-
-        expand_btn = QPushButton("⌂ 回到主窗口")
-        expand_btn.clicked.connect(self._expand)
-        header.addWidget(expand_btn)
-        layout.addLayout(header)
+        controls.addWidget(color_btn)
+        controls.addStretch(1)
+        layout.addLayout(controls)
 
         # 大字倒计时（字体随窗口尺寸动态缩放，并叠加比例系数）
         self._time_label = QLabel("00:00")
