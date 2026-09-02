@@ -40,6 +40,7 @@ class MainWindow(QMainWindow):
         self._manager.timerFinished.connect(self._on_timer_finished)
         self._mini: MiniClockWindow | None = None
         self._tray: QSystemTrayIcon | None = None
+        self._tray_notified = False
         icon = self._make_clock_icon()
         self.setWindowIcon(icon)
         if QSystemTrayIcon.isSystemTrayAvailable():
@@ -149,11 +150,12 @@ class MainWindow(QMainWindow):
         self.activateWindow()
 
     def _on_minimize_to_tray(self) -> None:
-        """最小化到系统托盘（右下角后台驻留）。"""
+        """最小化到系统托盘（右下角后台驻留）。仅首次提示。"""
         if self._mini is not None:
             self._mini.hide()
         self.hide()
-        if self._tray is not None:
+        if self._tray is not None and not self._tray_notified:
+            self._tray_notified = True
             self._tray.showMessage(
                 "我的时钟",
                 "已最小化到系统托盘，可从托盘图标恢复。",
