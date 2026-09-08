@@ -46,7 +46,7 @@ class TimerPage(QWidget):
         self._combo.currentIndexChanged.connect(self._on_selection_changed)
         picker.addWidget(self._combo, 1)
 
-        # 时长控件直接绑定任务 total_seconds，和任务清单页同步
+        # 时长控件直接绑定任务 round_seconds，和任务清单页同步
         picker.addWidget(QLabel("时长："))
         self._min_spin = QSpinBox()
         self._min_spin.setRange(0, 999)
@@ -62,6 +62,17 @@ class TimerPage(QWidget):
         self._sec_spin.setAlignment(Qt.AlignRight)
         self._sec_spin.valueChanged.connect(self._on_duration_editing)
         picker.addWidget(self._sec_spin)
+
+        # 预计完成总时间（分钟），与每轮倒计时相互独立
+        picker.addWidget(QLabel("预计："))
+        self._expected_spin = QSpinBox()
+        self._expected_spin.setRange(0, 999)
+        self._expected_spin.setSuffix(" 分")
+        self._expected_spin.setFixedWidth(96)
+        self._expected_spin.setAlignment(Qt.AlignRight)
+        self._expected_spin.setToolTip("任务预计完成总时间，分多轮倒计时累计")
+        self._expected_spin.valueChanged.connect(self._on_expected_editing)
+        picker.addWidget(self._expected_spin)
         root.addLayout(picker)
 
         # 大屏倒计时卡片
@@ -162,19 +173,24 @@ class TimerPage(QWidget):
 
     # ---------- 时长同步 ----------
     def _sync_duration_spins(self, task: Task | None) -> None:
-        """把任务总时长同步到本页 分/秒 控件（抑制回环）。运行中禁用。"""
+        """把任务每轮时长与预计完成时间同步到本页控件（抑制回环）。运行中禁用。"""
         if task is None or task.running:
             self._min_spin.setEnabled(False)
             self._sec_spin.setEnabled(False)
+            self._expected_spin.setEnabled(False)
             return
         self._min_spin.setEnabled(True)
         self._sec_spin.setEnabled(True)
-        mins, secs = task.total_seconds // 60, task.total_seconds % 60
+        self._expected_spin.setEnabled(True)
+        mins, secs = task.round_seconds // 60, task.round_seconds % 60
+        expected_min = task.expected_seconds // 60
         self._suppress = True
         if self._min_spin.value() != mins:
             self._min_spin.setValue(mins)
         if self._sec_spin.value() != secs:
             self._sec_spin.setValue(secs)
+        if self._expected_spin.value() != expected_min:
+            self._expected_spin.setValue(expected_min)
         self._suppress = False
 
     def _on_duration_editing(self) -> None:
@@ -184,19 +200,29 @@ class TimerPage(QWidget):
         if task is None or task.running:
             return
         total = self._min_spin.value() * 60 + self._sec_spin.value()
-        if total != task.total_seconds:
+        if total != task.round_seconds:
             self._manager.set_duration(task, total)
+
+    def _on_expected_editing(self) -> None:
+        if self._suppress:
+            return
+        task = self._selected()
+        if task is None or task.running:
+            return
+        minutes = self._expected_spin.value()
+        if minutes * 60 != task.expected_seconds:
+            self._manager.set_expected(task, minutes)
 
     def _on_toggle(self) -> None:
         task = self._selected()
         if task is None:
             return
-        if task.total_seconds <= 0:
+        if task.round_seconds <= 0:
             # 从当前输入应用时长（valueChanged 通常已同步，这里兜底）
             if not task.running:
                 self._on_duration_editing()
             task = self._selected()
-            if task is None or task.total_seconds <= 0:
+            if task is None or task.round_seconds <= 0:
                 return
         if task.running:
             self._manager.pause(task)
@@ -212,7 +238,7 @@ class TimerPage(QWidget):
         self._countdown_label.setText(format_ms(task.remaining_ms))
 
         # 进度：已完成比例（无时长或已重置为 0）
-        total_ms = task.total_seconds * 1000
+        total_ms = task.round_seconds * 1000
         if total_ms > 0:
             ratio = 1.0 - task.remaining_ms / total_ms
             self._progress.setValue(int(round(max(0.0, min(1.0, ratio)) * 100)))
@@ -220,7 +246,7 @@ class TimerPage(QWidget):
             self._progress.setValue(0)
 
         # 结束后大字变红提示
-        ended = task.total_seconds > 0 and task.remaining_ms <= 0
+        ended = task.round_seconds > 0 and task.remaining_ms <= 0
         color = _COUNTDOWN_COLOR_END if ended else _COUNTDOWN_COLOR
         self._countdown_label.setStyleSheet(
             "QLabel { font-size: 84px; font-weight: bold; font-family: Consolas;"

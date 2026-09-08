@@ -11,21 +11,29 @@ from PySide6.QtCore import QObject, QStandardPaths, QTimer, Signal
 
 # 全局计时心跳间隔（毫秒）。越小显示越平滑。
 TICK_MS = 200
-# 新建任务的默认倒计时时长（秒）= 10 分钟
-DEFAULT_TOTAL_SECONDS = 600
+# 新建任务的默认每轮倒计时时长（秒）= 10 分钟
+DEFAULT_ROUND_SECONDS = 600
+# 新建任务的默认预计完成时间（秒）= 20 分钟
+DEFAULT_EXPECTED_SECONDS = 1200
 
 
 @dataclass
 class Task:
-    """单个任务及其倒计时状态。"""
+    """单个任务及其倒计时状态。
+
+    倒计时（round_seconds/remaining_ms）与任务预计完成时间（expected_seconds）是
+    两个独立概念：一轮倒计时只是"番茄钟"式的一轮，任务可以分多轮倒计时完成，
+    实际用时（worked_ms）跨轮累计，用于与预计完成时间对比。
+    """
     name: str = "未命名任务"
-    total_seconds: int = 0          # 配置的倒计时总秒数
-    remaining_ms: int = 0           # 当前剩余毫秒
-    running: bool = False           # 是否正在倒计时
-    completed: bool = False         # 是否已完成
-    worked_ms: int = 0              # 实际用时累计（进行中才累加，不随重置清零）
+    round_seconds: int = 0              # 每轮倒计时总秒数
+    remaining_ms: int = 0               # 当前轮剩余毫秒
+    expected_seconds: int = DEFAULT_EXPECTED_SECONDS  # 任务预计完成总秒数
+    running: bool = False               # 是否正在倒计时
+    completed: bool = False             # 是否已完成
+    worked_ms: int = 0                  # 实际用时累计（跨轮累加，不随重置清零）
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
-    end_monotonic: float = 0.0      # 倒计时到达的单调时钟（仅在 running 时有意义）
+    end_monotonic: float = 0.0          # 倒计时到达的单调时钟（仅在 running 时有意义）
 
     def remember_end(self) -> None:
         """开始/继续倒计时时记录结束时刻。"""
@@ -71,8 +79,10 @@ class TaskManager(QObject):
             data = json.loads(self._file.read_text(encoding="utf-8"))
             for item in data.get("tasks", []):
                 task = Task(name=str(item.get("name", "未命名任务")))
-                task.total_seconds = int(item.get("total_seconds", 0))
-                task.remaining_ms = task.total_seconds * 1000
+                # 兼容旧数据键名 total_seconds
+                task.round_seconds = int(item.get("round_seconds", item.get("total_seconds", 0)))
+                task.remaining_ms = task.round_seconds * 1000
+                task.expected_seconds = int(item.get("expected_seconds", DEFAULT_EXPECTED_SECONDS))
                 task.completed = bool(item.get("completed", False))
                 task.worked_ms = int(item.get("worked_ms", 0))
                 self._tasks.append(task)
@@ -89,7 +99,8 @@ class TaskManager(QObject):
                 "tasks": [
                     {
                         "name": t.name,
-                        "total_seconds": t.total_seconds,
+                        "round_seconds": t.round_seconds,
+                        "expected_seconds": t.expected_seconds,
                         "completed": t.completed,
                         "worked_ms": t.worked_ms,
                     }
@@ -122,8 +133,8 @@ class TaskManager(QObject):
     # ---------- 任务管理 ----------
     def add_task(self, name: str) -> Task:
         task = Task(name=name)
-        # 新任务默认 10 分钟，避免每次手动调整
-        self.set_duration(task, DEFAULT_TOTAL_SECONDS)
+        # 新任务默认每轮倒计时 10 分钟；预计完成时间默认 20 分钟（dataclass 默认值）
+        self.set_duration(task, DEFAULT_ROUND_SECONDS)
         # 新任务插入最上方：列表顺序即显示顺序（持久化顺序一致）
         self._tasks.insert(0, task)
         self.taskAdded.emit(task)
@@ -154,12 +165,19 @@ class TaskManager(QObject):
         return self._tasks
 
     # ---------- 计时控制 ----------
-    def set_duration(self, task: Task, total_seconds: int) -> None:
-        """设置（未运行任务的）倒计时总时长，并重置剩余时间。"""
-        total_seconds = max(0, int(total_seconds))
-        task.total_seconds = total_seconds
-        task.remaining_ms = total_seconds * 1000
+    def set_duration(self, task: Task, round_seconds: int) -> None:
+        """设置（未运行任务的）每轮倒计时时长，并重置当前轮剩余时间。"""
+        round_seconds = max(0, int(round_seconds))
+        task.round_seconds = round_seconds
+        task.remaining_ms = round_seconds * 1000
         task.running = False
+        self.taskUpdated.emit(task)
+        self.save()
+
+    def set_expected(self, task: Task, minutes: int) -> None:
+        """设置任务预计完成时间（分钟），与每轮倒计时时长相互独立。"""
+        minutes = max(0, int(minutes))
+        task.expected_seconds = minutes * 60
         self.taskUpdated.emit(task)
         self.save()
 
@@ -173,7 +191,7 @@ class TaskManager(QObject):
         if task.completed:
             task.completed = False
         if task.remaining_ms <= 0:
-            task.remaining_ms = task.total_seconds * 1000
+            task.remaining_ms = task.round_seconds * 1000
         task.remember_end()
         task.running = True
         if not self._tick.isActive():
@@ -189,7 +207,7 @@ class TaskManager(QObject):
 
     def reset(self, task: Task) -> None:
         task.running = False
-        task.remaining_ms = task.total_seconds * 1000
+        task.remaining_ms = task.round_seconds * 1000
         self._maybe_stop_ticker()
         self.taskUpdated.emit(task)
 

@@ -59,7 +59,7 @@ class TaskItemWidget(QWidget):
         self._input.editingFinished.connect(self._on_name_changed)
         top.addWidget(self._input, 1)
 
-        # 时长设置：分 + 秒（直接绑定到任务的 total_seconds，改动即同步）
+        # 时长设置：分 + 秒（直接绑定到任务的 round_seconds，改动即同步）
         self._min_spin = QSpinBox()
         self._min_spin.setRange(0, 999)
         self._min_spin.setSuffix(" 分")
@@ -76,9 +76,9 @@ class TaskItemWidget(QWidget):
         self._sec_spin.setEnabled(not task.running)
         self._sec_spin.valueChanged.connect(self._on_duration_editing)
         top.addWidget(self._sec_spin)
-        if task.total_seconds:
-            self._min_spin.setValue(task.total_seconds // 60)
-            self._sec_spin.setValue(task.total_seconds % 60)
+        if task.round_seconds:
+            self._min_spin.setValue(task.round_seconds // 60)
+            self._sec_spin.setValue(task.round_seconds % 60)
 
         self._time_label = QLabel(format_ms(task.remaining_ms))
         self._time_label.setAlignment(Qt.AlignCenter)
@@ -92,6 +92,17 @@ class TaskItemWidget(QWidget):
 
         self._status_label = QLabel("")
         bottom.addWidget(self._status_label, 1)
+
+        # 预计完成总时间（分钟），与每轮倒计时时长相互独立
+        self._expected_spin = QSpinBox()
+        self._expected_spin.setRange(0, 999)
+        self._expected_spin.setPrefix("预计 ")
+        self._expected_spin.setSuffix(" 分")
+        self._expected_spin.setFixedWidth(126)
+        self._expected_spin.setAlignment(Qt.AlignRight)
+        self._expected_spin.setToolTip("任务预计完成总时间，可跨多轮倒计时累计对比")
+        self._expected_spin.valueChanged.connect(self._on_expected_editing)
+        bottom.addWidget(self._expected_spin)
 
         self._toggle_btn = _set_variant(QPushButton("开始"), "primary")
         self._toggle_btn.clicked.connect(self._on_toggle)
@@ -124,8 +135,8 @@ class TaskItemWidget(QWidget):
         """把任务的总时长同步到本行动 时 分 秒控件（抑制回环）。"""
         if self._task.running:
             return
-        mins = self._task.total_seconds // 60
-        secs = self._task.total_seconds % 60
+        mins = self._task.round_seconds // 60
+        secs = self._task.round_seconds % 60
         self._suppress = True
         if self._min_spin.value() != mins:
             self._min_spin.setValue(mins)
@@ -133,28 +144,44 @@ class TaskItemWidget(QWidget):
             self._sec_spin.setValue(secs)
         self._suppress = False
 
+    def _sync_expected_spin(self) -> None:
+        """把任务预计完成时间同步到本行"预计"控件（抑制回环）。"""
+        minutes = self._task.expected_seconds // 60
+        self._suppress = True
+        if self._expected_spin.value() != minutes:
+            self._expected_spin.setValue(minutes)
+        self._suppress = False
+
+    def _on_expected_editing(self) -> None:
+        if self._suppress or self._task.running:
+            return
+        minutes = self._expected_spin.value()
+        if minutes * 60 != self._task.expected_seconds:
+            self._manager.set_expected(self._task, minutes)
+
     @staticmethod
     def _show_complete_stats(task: Task) -> None:
         """完成任务时弹出的统计与鼓励对话框。"""
-        planned = task.total_seconds
+        expected = task.expected_seconds
         actual = task.worked_ms / 1000.0
-        diff = int(actual - planned)  # 秒，正=超时，负=提前
+        diff = int(actual - expected)  # 秒，正=超时，负=提前
 
         lines = [f"<b>任务：</b>{task.name}", ""]
-        lines.append(f"计划时长　{format_ms(planned * 1000)}")
-        lines.append(f"实际用时　{format_ms(task.worked_ms)}")
+        lines.append(f"本轮倒计时　{format_ms(task.round_seconds * 1000)}")
+        lines.append(f"预计完成　　{format_ms(expected * 1000)}")
+        lines.append(f"实际用时　　{format_ms(task.worked_ms)}")
         lines.append("")
 
-        if planned <= 0:
+        if expected <= 0:
             remark, color = f"实际用时 {format_ms(task.worked_ms)}，辛苦了！", "#2ea043"
         elif diff <= 0:
             remark, color = (
-                f"按时/提前完成（比计划少 {format_ms(-diff * 1000)}），效率很高，继续保持！",
+                f"在预计时间内完成（比预计少 {format_ms(-diff * 1000)}），效率很高，继续保持！",
                 "#2ea043",
             )
         else:
             remark, color = (
-                f"超出计划 {format_ms(diff * 1000)}，注意时间分配，下次做得更快一点！",
+                f"超出预计 {format_ms(diff * 1000)}，注意时间分配，下次做得更快一点！",
                 "#e3a52e",
             )
         result_html = (
@@ -171,7 +198,7 @@ class TaskItemWidget(QWidget):
         if self._suppress or self._task.running:
             return
         total = self._min_spin.value() * 60 + self._sec_spin.value()
-        if total != self._task.total_seconds:
+        if total != self._task.round_seconds:
             self._manager.set_duration(self._task, total)
 
     def refresh(self) -> None:
@@ -179,9 +206,9 @@ class TaskItemWidget(QWidget):
         self._time_label.setText(format_ms(self._task.remaining_ms))
         running = self._task.running
         done = self._task.completed
-        total_ms = self._task.total_seconds * 1000
+        total_ms = self._task.round_seconds * 1000
         mid_paused = 0 < self._task.remaining_ms < total_ms
-        ended = self._task.total_seconds > 0 and self._task.remaining_ms <= 0
+        ended = self._task.round_seconds > 0 and self._task.remaining_ms <= 0
 
         # 卡片状态：进行中绿色描边高亮、完成后灰化（切换时重设样式触发重绘）
         state = "done" if done else ("running" if running else "")
@@ -214,11 +241,13 @@ class TaskItemWidget(QWidget):
         enable = not running and not done
         self._min_spin.setEnabled(enable)
         self._sec_spin.setEnabled(enable)
+        self._expected_spin.setEnabled(enable)
         self._toggle_btn.setEnabled(not done)
         self._reset_btn.setEnabled(not done)
         self._done_btn.setText("恢复" if done else "完成")
         if not running and not done:
             self._sync_duration_spins()
+            self._sync_expected_spin()
 
         worked = "实际 " + format_ms(self._task.worked_ms)
         if done:
@@ -263,7 +292,7 @@ class TaskItemWidget(QWidget):
             return
         # 先确保已设置时长
         total = self._min_spin.value() * 60 + self._sec_spin.value()
-        if total != self._task.total_seconds:
+        if total != self._task.round_seconds:
             self._manager.set_duration(self._task, total)
         self._manager.start(self._task)
 
