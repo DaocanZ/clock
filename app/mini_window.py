@@ -54,8 +54,22 @@ class MiniClockWindow(QWidget):
         # 不依赖内容推导最小尺寸，实现任意缩放
         layout.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
 
-        # 第一行：右上角回到主窗口
+        # 第一行：左上角为暂停/继续 + 重置，右上角回到主窗口
         header = QHBoxLayout()
+        header.setSpacing(4)
+
+        self._toggle_btn = QPushButton("开始")
+        self._toggle_btn.setFixedSize(54, 26)
+        self._toggle_btn.setToolTip("暂停 / 继续")
+        self._toggle_btn.clicked.connect(self._on_toggle)
+        header.addWidget(self._toggle_btn)
+
+        self._reset_btn = QPushButton("↺")
+        self._reset_btn.setFixedSize(42, 26)
+        self._reset_btn.setToolTip("重置本轮倒计时")
+        self._reset_btn.clicked.connect(self._on_reset)
+        header.addWidget(self._reset_btn)
+
         header.addStretch(1)
         expand_btn = QPushButton("⌂ 回到主窗口")
         expand_btn.clicked.connect(self._expand)
@@ -109,20 +123,50 @@ class MiniClockWindow(QWidget):
 
     # ---------- 事件 ----------
     def _active_task(self):
-        """返回当前要提醒的任务：进行中任务里剩余时间最少的一个。"""
+        """返回当前要操作的任务：优先进行中（剩余时间最少），否则第一个暂停中的任务。"""
         running = [t for t in self._manager.tasks if t.running]
-        if not running:
-            return None
-        return min(running, key=lambda t: t.remaining_ms)
+        if running:
+            return min(running, key=lambda t: t.remaining_ms)
+        # 暂停中仍有剩余时间的任务（未完成），用于"继续"
+        paused = [
+            t for t in self._manager.tasks
+            if not t.completed and t.remaining_ms > 0
+        ]
+        return paused[0] if paused else None
 
     def _refresh(self, *_args) -> None:
         task = self._active_task()
+        has = task is not None
+        self._toggle_btn.setEnabled(has)
+        self._reset_btn.setEnabled(has)
         if task is None:
             self._task_label.setText("暂无进行中任务")
             self._time_label.setText("00:00")
+            self._toggle_btn.setText("开始")
             return
         self._task_label.setText(task.name)
         self._time_label.setText(format_ms(task.remaining_ms))
+        if task.running:
+            self._toggle_btn.setText("暂停")
+        elif 0 < task.remaining_ms < task.round_seconds * 1000:
+            self._toggle_btn.setText("继续")
+        else:
+            self._toggle_btn.setText("开始")
+
+    def _on_toggle(self) -> None:
+        task = self._active_task()
+        if task is None:
+            return
+        if task.running:
+            self._manager.pause(task)
+        else:
+            # remaining>0 表示继续；已归零则开始新一轮
+            self._manager.start(task)
+
+    def _on_reset(self) -> None:
+        task = self._active_task()
+        if task is not None:
+            self._manager.reset(task)
 
     # ---------- 字体与颜色 ----------
     def _change_font_scale(self, delta: float) -> None:
