@@ -7,3 +7,8 @@ __pycache__/
 build/
 dist/
 *.spec
+
+# 安卓构建 / 本地 SDK / 临时文件
+.tmp/
+.android-sdk/
+android/screenshots/test-report.json

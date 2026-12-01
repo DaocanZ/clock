@@ -1,0 +1,23 @@
+{
+  "id": "./",
+  "name": "我的时钟 · 顶部倒计时",
+  "short_name": "我的时钟",
+  "description": "任务清单 + 顶部常驻倒计时条，像普通倒计时一样随时查看剩余时间。",
+  "lang": "zh-CN",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "fullscreen"],
+  "orientation": "portrait",
+  "background_color": "#f4f7fb",
+  "theme_color": "#f5f7fb",
+  "categories": ["productivity", "utilities"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "计时", "url": "./index.html#timer", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

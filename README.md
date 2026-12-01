@@ -1,6 +1,6 @@
 # 我的时钟 (My Clock)
 
-一个模仿微软时钟（Windows Clock）的桌面倒计时任务应用，使用 **Python + PySide6 (Qt6)** 构建。可自由调整、可二次开发。
+一个模仿微软时钟（Windows Clock）的桌面倒计时任务应用，使用 **Python + PySide6 (Qt6)** 构建。可自由调整、可二次开发。另有面向手机的 **[安卓版](android/README.md)**（顶部常驻倒计时条 + APK）。
 
 ## 功能特性
 
@@ -73,6 +73,21 @@ build.bat
 
 打包完成后得到 `dist\MyClock.exe`（约 50+ MB）。把它拷给其他人，**双击即可运行**，对方无需安装 Python 或任何依赖。构建产物 `build/`、`dist/` 已加入 `.gitignore`，不会提交到仓库。
 
+## 安卓版（手机，可安装 APK）
+
+桌面版之外，仓库里的 `android/` 是一套为手机重做的版本：**顶部 58px 常驻倒计时条**（任务名 + 大号时间 + 暂停/重置，滚动时吸顶），配合任务清单、大字计时页、闹钟提醒、本地持久化和深色模式。
+
+- **安装**：使用 `android/dist/MyClock-1.0.0.apk`（约 197 KB，Android 7.0+）。构建产物不提交，仓库内执行 `android\build-apk.bat` 或：
+
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File android\build-apk.ps1 -SdkDir D:\Android\Sdk
+  ```
+
+- **手机/浏览器预览**：`python android/serve.py`，电脑打开 `http://127.0.0.1:8000/web/index.html`；手机访问同一局域网的电脑 IP。想作为 PWA 安装需部署到 HTTPS 静态站点。
+- **测试**：`node android/tests/engine.test.mjs`（15 项计时逻辑）、`node android/tests/ui.e2e.mjs`（43 项安卓视口 UI/交互测试 + 截图）。
+- **效果图**：`android/screenshots/`（`07-phone-frame.png` 为手机外框模拟图）。
+- 详细说明、目录结构与已知限制见 [android/README.md](android/README.md)。
+
 ## 项目结构
 
 ```
@@ -81,6 +96,7 @@ clock/
 ├── install.bat          # 首次安装脚本
 ├── run.bat              # 启动脚本
 ├── requirements.txt     # 依赖清单
+├── android/             # 安卓版（WebView 壳 + 离线 Web App，见 android/README.md）
 └── app/
     ├── task.py          # 任务模型 / 倒计时逻辑 / 持久化
     ├── style.py         # 全局 QSS 主题（配色、控件样式）

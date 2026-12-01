@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#f5f7fb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f141b" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="description" content="我的时钟 · 安卓版：顶部常驻倒计时条 + 任务清单 + 大字计时">
+<title>我的时钟</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.14v13.72a1 1 0 0 0 1.53.85l10.8-6.86a1 1 0 0 0 0-1.7L9.53 4.29A1 1 0 0 0 8 5.14z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4.5" width="4.4" height="15" rx="1.6"/><rect x="13.6" y="4.5" width="4.4" height="15" rx="1.6"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 12a7.8 7.8 0 1 0 2.3-5.5"/><path d="M4 3.6V8h4.4"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8.5 6.5h11M8.5 12h11M8.5 17.5h11"/><circle cx="4.6" cy="6.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="4.6" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="4.6" cy="17.5" r="1.2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-timer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13.2" r="7.8"/><path d="M12 9.6v3.6l2.4 1.6M9.4 3.2h5.2"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.6 4.6L19 7.4"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 7h15M9.5 7V4.8h5V7M7 7l1 12.2h8L17 7M10 10.6v5.4M14 10.6v5.4"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.2 10.4a5.8 5.8 0 0 1 11.6 0c0 5 2 6.2 2 6.2H4.2s2-1.2 2-6.2zM9.8 19.4a2.4 2.4 0 0 0 4.4 0"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z"/><path d="M15.4 9.2a4 4 0 0 1 0 5.6M17.8 6.8a7.4 7.4 0 0 1 0 10.4"/></symbol>
+  <symbol id="i-vibrate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="8" y="4" width="8" height="16" rx="2"/><path d="M4.4 9v6M19.6 9v6M2 10.5v3M22 10.5v3"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.4"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M18.8 5.2l-1.6 1.6M6.8 17.2l-1.6 1.6"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v11M7.8 10.6L12 14.8l4.2-4.2M4.5 18.5v1.8h15v-1.8"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></symbol>
+</svg>
+
+<header class="topbar" id="topbar">
+  <div class="topbar-inner">
+    <button class="bar-meta" id="barMeta" type="button" aria-label="查看计时">
+      <span class="dot" id="barDot" aria-hidden="true"></span>
+      <span class="bar-text">
+        <span class="bar-name" id="barName">暂无任务</span>
+        <span class="bar-sub" id="barSub">添加任务开始计时</span>
+      </span>
+    </button>
+    <span class="bar-time" id="barTime">00:00</span>
+    <button class="icon-btn primary" id="barToggle" type="button" aria-label="开始">
+      <svg class="icon"><use href="#i-play"></use></svg>
+    </button>
+    <button class="icon-btn ghost" id="barReset" type="button" aria-label="重置">
+      <svg class="icon"><use href="#i-reset"></use></svg>
+    </button>
+  </div>
+  <div class="bar-progress" aria-hidden="true"><i id="barProgress"></i></div>
+</header>
+
+<main class="main" id="main">
+  <section class="view" id="view-list" aria-label="任务清单">
+    <div class="view-head">
+      <h1>任务清单</h1>
+      <span class="count-pill" id="taskCount">0 项</span>
+    </div>
+    <form class="add-row" id="addForm" autocomplete="off">
+      <input class="add-input" id="addInput" type="text" placeholder="输入任务名称，回车添加" enterkeyhint="done" maxlength="40" aria-label="任务名称">
+      <button class="add-btn" id="addBtn" type="submit" aria-label="添加任务">
+        <svg class="icon"><use href="#i-plus"></use></svg>
+      </button>
+    </form>
+    <div class="task-list" id="taskList"></div>
+    <div class="empty" id="emptyState" hidden>
+      <svg class="empty-clock" viewBox="0 0 96 96" aria-hidden="true" fill="none">
+        <circle cx="48" cy="48" r="42" fill="#fff" stroke="currentColor" stroke-width="4"/>
+        <path d="M48 48V25" stroke="currentColor" stroke-width="4.5" stroke-linecap="round"/>
+        <path d="M48 48l17-11" stroke="currentColor" stroke-width="4.5" stroke-linecap="round"/>
+        <circle cx="48" cy="48" r="4.5" fill="currentColor"/>
+      </svg>
+      <p class="empty-title">还没有任务</p>
+      <p class="empty-text">添加一个任务，设置每轮时长<br>顶部条会一直显示剩余时间</p>
+    </div>
+    <p class="view-hint">点任务卡片可修改时长、预计完成时间，或标记完成 / 删除。</p>
+  </section>
+
+  <section class="view" id="view-timer" aria-label="计时" hidden>
+    <div class="view-head">
+      <h1>计时</h1>
+      <button class="count-pill subtle pill-btn" id="timerRoundLabel" type="button" title="修改每轮时长">每轮 10 分</button>
+    </div>
+    <div class="chips" id="taskChips" role="tablist" aria-label="选择任务"></div>
+    <div class="ring-card">
+      <div class="ring" id="ring">
+        <svg viewBox="0 0 200 200" aria-hidden="true">
+          <circle class="ring-track" cx="100" cy="100" r="88"></circle>
+          <circle class="ring-fill" id="ringFill" cx="100" cy="100" r="88"></circle>
+        </svg>
+        <div class="ring-center">
+          <div class="digits" id="timerDigits" aria-live="off">00:00</div>
+          <div class="ring-task" id="timerTask">选择任务</div>
+        </div>
+      </div>
+      <div class="timer-stats" id="timerStats">预计 20:00 · 实际 00:00</div>
+    </div>
+    <div class="quick-durations" id="quickDurations" aria-label="快速设置每轮时长">
+      <button type="button" data-min="5">5 分</button>
+      <button type="button" data-min="10">10 分</button>
+      <button type="button" data-min="15">15 分</button>
+      <button type="button" data-min="25">25 分</button>
+      <button type="button" data-min="45">45 分</button>
+    </div>
+    <div class="timer-controls">
+      <button class="btn primary big" id="timerToggle" type="button">开始</button>
+      <button class="btn ghost big" id="timerReset" type="button">重置</button>
+    </div>
+    <p class="view-hint center">倒计时运行时，顶部条会常驻显示剩余时间。</p>
+  </section>
+
+  <section class="view" id="view-settings" aria-label="设置" hidden>
+    <div class="view-head"><h1>设置</h1></div>
+
+    <div class="group">
+      <div class="group-title">提醒音</div>
+      <div class="segmented" id="soundSeg" role="radiogroup" aria-label="提醒音">
+        <button type="button" data-sound="classic" role="radio">经典</button>
+        <button type="button" data-sound="bright" role="radio">清脆</button>
+        <button type="button" data-sound="low" role="radio">低沉</button>
+        <button type="button" data-sound="silent" role="radio">静音</button>
+      </div>
+      <button class="btn ghost wide" id="previewSound" type="button">
+        <svg class="icon"><use href="#i-sound"></use></svg> 试听提醒音
+      </button>
+    </div>
+
+    <div class="group">
+      <div class="group-title">提醒方式</div>
+      <label class="row">
+        <span class="row-icon"><svg class="icon"><use href="#i-vibrate"></use></svg></span>
+        <span class="row-text"><span class="row-label">震动</span><span class="row-sub">时间到时震动提醒</span></span>
+        <input class="switch" type="checkbox" id="vibrateToggle">
+      </label>
+      <label class="row">
+        <span class="row-icon"><svg class="icon"><use href="#i-sun"></use></svg></span>
+        <span class="row-text"><span class="row-label">屏幕常亮</span><span class="row-sub">计时运行时保持屏幕不熄灭</span></span>
+        <input class="switch" type="checkbox" id="keepAwakeToggle">
+      </label>
+      <label class="row">
+        <span class="row-icon"><svg class="icon"><use href="#i-bell"></use></svg></span>
+        <span class="row-text"><span class="row-label">系统通知</span><span class="row-sub" id="notifySub">时间到时在通知栏提示</span></span>
+        <input class="switch" type="checkbox" id="notifyToggle">
+      </label>
+    </div>
+
+    <div class="group">
+      <div class="group-title">应用</div>
+      <button class="row row-btn" id="installRow" type="button" hidden>
+        <span class="row-icon"><svg class="icon"><use href="#i-download"></use></svg></span>
+        <span class="row-text"><span class="row-label">安装到桌面</span><span class="row-sub">像普通 App 一样全屏打开</span></span>
+        <svg class="icon chevron"><use href="#i-chevron"></use></svg>
+      </button>
+      <div class="row">
+        <span class="row-icon"><svg class="icon"><use href="#i-timer"></use></svg></span>
+        <span class="row-text"><span class="row-label">版本</span><span class="row-sub">我的时钟 Android · 1.0.0</span></span>
+      </div>
+    </div>
+
+    <p class="view-hint center">数据保存在本机浏览器中，清理数据会一并删除任务。</p>
+  </section>
+</main>
+
+<nav class="tabbar" aria-label="主导航">
+  <button class="tab active" type="button" data-view="list">
+    <svg class="icon"><use href="#i-list"></use></svg><span>清单</span>
+  </button>
+  <button class="tab" type="button" data-view="timer">
+    <svg class="icon"><use href="#i-timer"></use></svg><span>计时</span>
+  </button>
+  <button class="tab" type="button" data-view="settings">
+    <svg class="icon"><use href="#i-sliders"></use></svg><span>设置</span>
+  </button>
+</nav>
+
+<div class="sheet-backdrop" id="sheetBackdrop" hidden></div>
+<section class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-label="任务详情">
+  <div class="sheet-handle" aria-hidden="true"></div>
+  <div id="sheetBody"></div>
+</section>
+
+<div class="alarm" id="alarm" hidden role="alertdialog" aria-modal="true" aria-labelledby="alarmTitle">
+  <div class="alarm-card">
+    <div class="alarm-badge" aria-hidden="true">⏰</div>
+    <h2 id="alarmTitle">时间到！</h2>
+    <p class="alarm-lead">倒计时结束，现在请完成任务：</p>
+    <p class="alarm-task" id="alarmTask">任务</p>
+    <button class="btn primary big wide" id="alarmOk" type="button">知道了</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
