@@ -2,12 +2,17 @@ package com.daocan.myclock;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.graphics.Color;
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Vibrator;
 import android.view.View;
 import android.view.Window;
+import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -23,8 +28,10 @@ import android.webkit.WebViewClient;
 public class MainActivity extends Activity {
     private static final String START_URL = "file:///android_asset/index.html";
     private static final int BG_COLOR = 0xFFF5F7FB;
+    private static final int REQUEST_FILE_CHOOSER = 1001;
 
     private WebView webView;
+    private ValueCallback<Uri[]> filePathCallback;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -43,6 +50,7 @@ public class MainActivity extends Activity {
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
+        settings.setDatabaseEnabled(true);
         settings.setAllowFileAccess(true);
         settings.setAllowContentAccess(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
@@ -50,8 +58,79 @@ public class MainActivity extends Activity {
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
 
         webView.setWebViewClient(new WebViewClient());
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(
+                    WebView view,
+                    ValueCallback<Uri[]> callback,
+                    FileChooserParams params) {
+                if (filePathCallback != null) {
+                    filePathCallback.onReceiveValue(null);
+                }
+                filePathCallback = callback;
+                try {
+                    Intent intent = params.createIntent();
+                    startActivityForResult(intent, REQUEST_FILE_CHOOSER);
+                    return true;
+                } catch (Exception e) {
+                    filePathCallback = null;
+                    return false;
+                }
+            }
+        });
+        webView.addJavascriptInterface(new NativeBridge(), "AndroidBridge");
         setContentView(webView);
         webView.loadUrl(START_URL);
+    }
+
+    /** WebView 里的震动桥：navigator.vibrate 不可用时仍能实现“仅震动”。 */
+    private class NativeBridge {
+        @JavascriptInterface
+        public void vibrate(String csv) {
+            try {
+                Vibrator vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+                if (vibrator == null) {
+                    return;
+                }
+                if (csv == null || csv.length() == 0 || "0".equals(csv)) {
+                    vibrator.cancel();
+                    return;
+                }
+                String[] parts = csv.split(",");
+                long[] pattern = new long[parts.length];
+                for (int i = 0; i < parts.length; i++) {
+                    pattern[i] = Math.max(0, Long.parseLong(parts[i].trim()));
+                }
+                vibrator.vibrate(pattern, -1);
+            } catch (Exception e) {
+                // 忽略震动失败
+            }
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode != REQUEST_FILE_CHOOSER) {
+            super.onActivityResult(requestCode, resultCode, data);
+            return;
+        }
+        if (filePathCallback == null) {
+            return;
+        }
+        Uri[] results = null;
+        if (resultCode == RESULT_OK && data != null) {
+            if (data.getClipData() != null) {
+                int count = data.getClipData().getItemCount();
+                results = new Uri[count];
+                for (int i = 0; i < count; i++) {
+                    results[i] = data.getClipData().getItemAt(i).getUri();
+                }
+            } else if (data.getData() != null) {
+                results = new Uri[] { data.getData() };
+            }
+        }
+        filePathCallback.onReceiveValue(results);
+        filePathCallback = null;
     }
 
     @Override

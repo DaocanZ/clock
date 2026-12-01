@@ -88,6 +88,7 @@
     </div>
     <div class="chips" id="taskChips" role="tablist" aria-label="选择任务"></div>
     <div class="ring-card">
+      <div class="timer-task-full" id="timerTaskFull">选择任务</div>
       <div class="ring" id="ring">
         <svg viewBox="0 0 200 200" aria-hidden="true">
           <circle class="ring-track" cx="100" cy="100" r="88"></circle>
@@ -95,7 +96,7 @@
         </svg>
         <div class="ring-center">
           <div class="digits" id="timerDigits" aria-live="off">00:00</div>
-          <div class="ring-task" id="timerTask">选择任务</div>
+          <div class="ring-state" id="timerState">待开始</div>
         </div>
       </div>
       <div class="timer-stats" id="timerStats">预计 20:00 · 实际 00:00</div>
@@ -111,32 +112,151 @@
       <button class="btn primary big" id="timerToggle" type="button">开始</button>
       <button class="btn ghost big" id="timerReset" type="button">重置</button>
     </div>
-    <p class="view-hint center">倒计时运行时，顶部条会常驻显示剩余时间。</p>
+    <p class="view-hint center">倒计时运行时，顶部条会常驻显示完整任务名和剩余时间。</p>
   </section>
 
   <section class="view" id="view-settings" aria-label="设置" hidden>
-    <div class="view-head"><h1>设置</h1></div>
-
-    <div class="group">
-      <div class="group-title">提醒音</div>
-      <div class="segmented" id="soundSeg" role="radiogroup" aria-label="提醒音">
-        <button type="button" data-sound="classic" role="radio">经典</button>
-        <button type="button" data-sound="bright" role="radio">清脆</button>
-        <button type="button" data-sound="low" role="radio">低沉</button>
-        <button type="button" data-sound="silent" role="radio">静音</button>
-      </div>
-      <button class="btn ghost wide" id="previewSound" type="button">
-        <svg class="icon"><use href="#i-sound"></use></svg> 试听提醒音
-      </button>
+    <div class="view-head">
+      <h1>设置</h1>
+      <span class="count-pill subtle">提醒与显示</span>
     </div>
 
     <div class="group">
       <div class="group-title">提醒方式</div>
-      <label class="row">
-        <span class="row-icon"><svg class="icon"><use href="#i-vibrate"></use></svg></span>
-        <span class="row-text"><span class="row-label">震动</span><span class="row-sub">时间到时震动提醒</span></span>
-        <input class="switch" type="checkbox" id="vibrateToggle">
+      <div class="segmented" id="alertModeSeg" role="radiogroup" aria-label="提醒方式">
+        <button type="button" data-mode="sound" role="radio">铃声</button>
+        <button type="button" data-mode="vibrate" role="radio">仅震动</button>
+        <button type="button" data-mode="both" role="radio">铃声+震动</button>
+        <button type="button" data-mode="silent" role="radio">静音</button>
+      </div>
+      <p class="group-note" id="alertModeNote">时间到时同时播放铃声并震动。</p>
+    </div>
+
+    <div class="group" id="soundGroup">
+      <div class="group-title">铃声</div>
+      <div class="segmented" id="soundSeg" role="radiogroup" aria-label="铃声">
+        <button type="button" data-sound="classic" role="radio">经典</button>
+        <button type="button" data-sound="bright" role="radio">清脆</button>
+        <button type="button" data-sound="low" role="radio">低沉</button>
+        <button type="button" data-sound="custom" role="radio">自定义</button>
+      </div>
+      <div class="row" id="customSoundRow" hidden>
+        <span class="row-icon"><svg class="icon"><use href="#i-sound"></use></svg></span>
+        <span class="row-text">
+          <span class="row-label">本地音频</span>
+          <span class="row-sub" id="customSoundName">未选择文件</span>
+        </span>
+        <button class="btn ghost small" id="customSoundPick" type="button">选择</button>
+        <button class="icon-btn ghost" id="customSoundClear" type="button" aria-label="删除自定义音频">
+          <svg class="icon"><use href="#i-trash"></use></svg>
+        </button>
+      </div>
+      <input type="file" id="soundFile" accept="audio/*" hidden>
+      <div class="slider-row">
+        <label for="volumeRange">音量</label>
+        <output id="volumeOut">70%</output>
+        <input type="range" id="volumeRange" min="0" max="100" step="5" value="70">
+      </div>
+      <div class="field-label compact">响铃时长</div>
+      <div class="segmented three" id="ringDurationSeg" role="radiogroup" aria-label="响铃时长">
+        <button type="button" data-duration="0" role="radio">一直响</button>
+        <button type="button" data-duration="20" role="radio">20 秒</button>
+        <button type="button" data-duration="-1" role="radio">只响一次</button>
+      </div>
+      <button class="btn ghost wide" id="previewSound" type="button">
+        <svg class="icon"><use href="#i-sound"></use></svg> 试听铃声
+      </button>
+    </div>
+
+    <div class="group" id="vibGroup">
+      <div class="group-title">震动</div>
+      <div class="segmented three" id="vibPatternSeg" role="radiogroup" aria-label="震动强度">
+        <button type="button" data-pattern="light" role="radio">轻柔</button>
+        <button type="button" data-pattern="normal" role="radio">标准</button>
+        <button type="button" data-pattern="strong" role="radio">强烈</button>
+      </div>
+      <button class="btn ghost wide" id="previewVibration" type="button">
+        <svg class="icon"><use href="#i-vibrate"></use></svg> 试听震动
+      </button>
+    </div>
+
+    <div class="group">
+      <div class="group-title">顶部倒计时条</div>
+      <div class="slider-row">
+        <label for="topNameRange">任务文字大小</label>
+        <output id="topNameOut">14px</output>
+        <input type="range" id="topNameRange" min="9" max="22" step="1" value="14">
+      </div>
+      <label class="row compact">
+        <span class="row-text"><span class="row-label">任务名自动缩小</span><span class="row-sub">太长时按比例缩小字号，保证完整显示</span></span>
+        <input class="switch" type="checkbox" id="topAutoShrink">
       </label>
+      <div class="slider-row">
+        <label for="topMinRange">最小字号</label>
+        <output id="topMinOut">10px</output>
+        <input type="range" id="topMinRange" min="7" max="16" step="1" value="10">
+      </div>
+      <div class="field-label compact">任务名最多行数</div>
+      <div class="segmented" id="topLinesSeg" role="radiogroup" aria-label="任务名最多行数">
+        <button type="button" data-lines="1" role="radio">1 行</button>
+        <button type="button" data-lines="2" role="radio">2 行</button>
+        <button type="button" data-lines="3" role="radio">3 行</button>
+        <button type="button" data-lines="4" role="radio">4 行</button>
+      </div>
+      <div class="slider-row">
+        <label for="topTimeRange">时间数字大小</label>
+        <output id="topTimeOut">25px</output>
+        <input type="range" id="topTimeRange" min="18" max="36" step="1" value="25">
+      </div>
+      <label class="row compact">
+        <span class="row-text"><span class="row-label">显示状态副标题</span><span class="row-sub">进行中 / 已暂停 / 每轮时长</span></span>
+        <input class="switch" type="checkbox" id="showSubtitleToggle">
+      </label>
+      <label class="row compact">
+        <span class="row-text"><span class="row-label">显示进度线</span><span class="row-sub">顶部条底部 2px 进度</span></span>
+        <input class="switch" type="checkbox" id="showProgressToggle">
+      </label>
+    </div>
+
+    <div class="group">
+      <div class="group-title">计时页</div>
+      <div class="slider-row">
+        <label for="timerNameRange">任务文字大小</label>
+        <output id="timerNameOut">16px</output>
+        <input type="range" id="timerNameRange" min="10" max="28" step="1" value="16">
+      </div>
+      <div class="slider-row">
+        <label for="timerDigitsRange">数字大小</label>
+        <output id="timerDigitsOut">56px</output>
+        <input type="range" id="timerDigitsRange" min="36" max="88" step="2" value="56">
+      </div>
+      <label class="row compact">
+        <span class="row-text"><span class="row-label">显示圆环进度</span><span class="row-sub">关闭后只显示大字倒计时</span></span>
+        <input class="switch" type="checkbox" id="showRingToggle">
+      </label>
+    </div>
+
+    <div class="group">
+      <div class="group-title">提醒弹窗</div>
+      <div class="slider-row">
+        <label for="alarmNameRange">任务文字大小</label>
+        <output id="alarmNameOut">19px</output>
+        <input type="range" id="alarmNameRange" min="12" max="30" step="1" value="19">
+      </div>
+      <label class="row compact">
+        <span class="row-text"><span class="row-label">完成后弹出统计</span><span class="row-sub">对比预计用时与实际用时</span></span>
+        <input class="switch" type="checkbox" id="showDoneStatsToggle">
+      </label>
+    </div>
+
+    <div class="group">
+      <div class="group-title">通用</div>
+      <div class="field-label compact">外观</div>
+      <div class="segmented three" id="themeSeg" role="radiogroup" aria-label="外观">
+        <button type="button" data-theme-choice="system" role="radio">跟随系统</button>
+        <button type="button" data-theme-choice="light" role="radio">浅色</button>
+        <button type="button" data-theme-choice="dark" role="radio">深色</button>
+      </div>
       <label class="row">
         <span class="row-icon"><svg class="icon"><use href="#i-sun"></use></svg></span>
         <span class="row-text"><span class="row-label">屏幕常亮</span><span class="row-sub">计时运行时保持屏幕不熄灭</span></span>
@@ -150,6 +270,18 @@
     </div>
 
     <div class="group">
+      <div class="group-title">数据</div>
+      <button class="row row-btn" id="clearDoneRow" type="button">
+        <span class="row-icon"><svg class="icon"><use href="#i-check"></use></svg></span>
+        <span class="row-text"><span class="row-label">清空已完成任务</span><span class="row-sub">保留未完成的任务</span></span>
+      </button>
+      <button class="row row-btn danger-row" id="clearAllRow" type="button">
+        <span class="row-icon danger"><svg class="icon"><use href="#i-trash"></use></svg></span>
+        <span class="row-text"><span class="row-label">清空全部数据</span><span class="row-sub">任务、设置和本地音频都会被删除</span></span>
+      </button>
+    </div>
+
+    <div class="group">
       <div class="group-title">应用</div>
       <button class="row row-btn" id="installRow" type="button" hidden>
         <span class="row-icon"><svg class="icon"><use href="#i-download"></use></svg></span>
@@ -158,11 +290,11 @@
       </button>
       <div class="row">
         <span class="row-icon"><svg class="icon"><use href="#i-timer"></use></svg></span>
-        <span class="row-text"><span class="row-label">版本</span><span class="row-sub">我的时钟 Android · 1.0.0</span></span>
+        <span class="row-text"><span class="row-label">版本</span><span class="row-sub">我的时钟 Android · 1.1.0</span></span>
       </div>
     </div>
 
-    <p class="view-hint center">数据保存在本机浏览器中，清理数据会一并删除任务。</p>
+    <p class="view-hint center">所有设置自动保存在本机；清理应用数据会一并删除任务。</p>
   </section>
 </main>
 

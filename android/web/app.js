@@ -5,25 +5,56 @@
   var E = window.ClockEngine;
   var STORAGE_KEY = "myclock.android.v1";
   var DEFAULT_SETTINGS = {
+    alertMode: "both",
     sound: "classic",
-    vibrate: true,
+    volume: 70,
+    ringDuration: 0,
+    vibratePattern: "normal",
+    topNameSize: 14,
+    topAutoShrink: true,
+    topMinSize: 10,
+    topMaxLines: 3,
+    topTimeSize: 25,
+    showSubtitle: true,
+    showProgress: true,
+    timerNameSize: 16,
+    timerDigitsSize: 56,
+    showRing: true,
+    alarmNameSize: 19,
+    showDoneStats: true,
     keepAwake: true,
     notify: false,
+    theme: "system",
   };
-  var SOUND_LABEL = { classic: "经典", bright: "清脆", low: "低沉", silent: "静音" };
+  var SOUND_LABEL = { classic: "经典", bright: "清脆", low: "低沉", custom: "自定义" };
+  var ALERT_NOTE = {
+    sound: "只播放铃声，不震动。",
+    vibrate: "只震动，不播放铃声。",
+    both: "时间到时同时播放铃声并震动。",
+    silent: "只弹出提醒，不响铃也不震动。",
+  };
+  var VIBRATION_PATTERNS = {
+    light: { pattern: [0, 160, 120, 160], interval: 1900 },
+    normal: { pattern: [0, 420, 200, 420, 200, 640], interval: 2400 },
+    strong: { pattern: [0, 700, 150, 700, 150, 700, 150, 900], interval: 3100 },
+  };
   var params = new URLSearchParams(location.search);
   var DEMO = params.get("demo") === "1";
   var RING_R = 88;
   var RING_C = 2 * Math.PI * RING_R;
+  var MEDIA_DB = "myclock-media";
+  var MEDIA_STORE = "sounds";
 
   var state = {
     tasks: [],
     selectedId: null,
-    settings: Object.assign({}, DEFAULT_SETTINGS),
+    settings: normalizeSettings(null),
     view: "list",
     sheetTaskId: null,
     alarmTaskId: null,
     alarmQueue: [],
+    customSound: null,
+    lastAlert: null,
     installed: false,
   };
 
@@ -33,16 +64,22 @@
   var saveTimer = null;
   var toastTimer = null;
   var vibTimer = null;
+  var ringTimer = null;
   var wakeLock = null;
   var wakeLocking = false;
   var deferredPrompt = null;
   var deleteConfirm = null;
+  var fitKeys = { bar: "", timer: "" };
 
   /* ------------------------------------------------------------
      工具
      ------------------------------------------------------------ */
   function $(sel) {
     return document.querySelector(sel);
+  }
+
+  function clamp(value, min, max) {
+    return Math.min(max, Math.max(min, value));
   }
 
   function esc(text) {
@@ -53,6 +90,85 @@
 
   function icon(name, cls) {
     return '<svg class="icon' + (cls ? " " + cls : "") + '"><use href="#i-' + name + '"></use></svg>';
+  }
+
+  function normalizeSettings(raw) {
+    raw = raw || {};
+    var s = {};
+    Object.keys(DEFAULT_SETTINGS).forEach(function (key) {
+      s[key] = DEFAULT_SETTINGS[key];
+    });
+    Object.keys(raw).forEach(function (key) {
+      if (Object.prototype.hasOwnProperty.call(DEFAULT_SETTINGS, key)) s[key] = raw[key];
+    });
+
+    // 旧版本只有 sound + vibrate 开关，迁移到三种提醒方式
+    if (raw.alertMode == null) {
+      if (raw.sound === "silent") s.alertMode = "vibrate";
+      else if (raw.vibrate === false) s.alertMode = "sound";
+      else s.alertMode = "both";
+    }
+    if (s.sound === "silent") {
+      s.sound = "classic";
+      if (s.alertMode === "sound" || s.alertMode === "both") s.alertMode = "vibrate";
+    }
+    if (!ALERT_NOTE[s.alertMode]) s.alertMode = "both";
+    if (!SOUND_LABEL[s.sound]) s.sound = "classic";
+    if (!VIBRATION_PATTERNS[s.vibratePattern]) s.vibratePattern = "normal";
+    if (["system", "light", "dark"].indexOf(s.theme) < 0) s.theme = "system";
+
+    s.volume = clamp(Math.round(Number(s.volume) / 5) * 5, 0, 100);
+    s.ringDuration = [-1, 0, 20, 60].indexOf(Number(s.ringDuration)) >= 0 ? Number(s.ringDuration) : 0;
+    s.topNameSize = clamp(Math.round(Number(s.topNameSize) || 14), 9, 22);
+    s.topMinSize = clamp(Math.round(Number(s.topMinSize) || 9), 7, 16);
+    if (s.topMinSize > s.topNameSize) s.topMinSize = s.topNameSize;
+    s.topMaxLines = clamp(Math.round(Number(s.topMaxLines) || 2), 1, 4);
+    s.topTimeSize = clamp(Math.round(Number(s.topTimeSize) || 25), 18, 36);
+    s.timerNameSize = clamp(Math.round(Number(s.timerNameSize) || 16), 10, 28);
+    s.timerDigitsSize = clamp(Math.round(Number(s.timerDigitsSize) || 56), 36, 88);
+    s.alarmNameSize = clamp(Math.round(Number(s.alarmNameSize) || 19), 12, 30);
+    [
+      "topAutoShrink",
+      "showSubtitle",
+      "showProgress",
+      "showRing",
+      "showDoneStats",
+      "keepAwake",
+      "notify",
+    ].forEach(function (key) {
+      s[key] = !!s[key];
+    });
+    return s;
+  }
+
+  /** 把字号按比例缩小，直到在 maxLines 行内完整显示；缩到最小仍放不下就允许容器变高，绝不省略。 */
+  function fitText(node, options) {
+    if (!node || !node.isConnected) return;
+    var base = Math.max(6, Number(options.base) || 14);
+    var min = Math.min(base, Math.max(6, Number(options.min) || 9));
+    var maxLines = Math.max(1, Number(options.maxLines) || 2);
+    var lineHeight = Number(options.lineHeight) || 1.3;
+
+    node.style.whiteSpace = "normal";
+    node.style.overflow = "hidden";
+    node.style.textOverflow = "clip";
+    node.style.lineHeight = String(lineHeight);
+    node.style.fontSize = base + "px";
+    if (!node.clientWidth) return;
+
+    var size = base;
+    if (options.autoShrink !== false) {
+      for (size = base; size >= min; size -= 0.5) {
+        node.style.fontSize = size + "px";
+        var allowed = size * lineHeight * maxLines;
+        if (node.scrollHeight <= allowed + 0.5 && node.scrollWidth <= node.clientWidth + 1) {
+          break;
+        }
+      }
+      if (size < min) size = min;
+      node.style.fontSize = size + "px";
+    }
+    node.dataset.fontSize = String(Math.round(size * 10) / 10);
   }
 
   function findTask(id) {
@@ -79,13 +195,27 @@
   }
 
   function haptic(ms) {
-    if (state.settings.vibrate && navigator.vibrate) {
+    if (state.settings.alertMode === "sound" || state.settings.alertMode === "silent") return;
+    if (nativeVibrate([0, ms || 10])) return;
+    if (navigator.vibrate) {
       try {
         navigator.vibrate(ms || 10);
       } catch (err) {
         /* ignore */
       }
     }
+  }
+
+  function nativeVibrate(pattern) {
+    if (window.AndroidBridge && typeof window.AndroidBridge.vibrate === "function") {
+      try {
+        window.AndroidBridge.vibrate(pattern.join(","));
+        return true;
+      } catch (err) {
+        /* ignore */
+      }
+    }
+    return false;
   }
 
   /* ------------------------------------------------------------
@@ -127,8 +257,7 @@
     try {
       var data = JSON.parse(raw);
       state.tasks = E.deserializeTasks(data.tasks || [], Date.now());
-      state.settings = Object.assign({}, DEFAULT_SETTINGS, data.settings || {});
-      if (!SOUND_LABEL[state.settings.sound]) state.settings.sound = DEFAULT_SETTINGS.sound;
+      state.settings = normalizeSettings(data.settings || {});
       state.selectedId = data.selectedId || null;
       // 上次退出时若还在倒计时，按真实时间补齐；过期则静默结束，不半夜响铃
       E.resumeTasks(state.tasks, Date.now());
@@ -139,6 +268,120 @@
     } catch (err) {
       return false;
     }
+  }
+
+  /* ------------------------------------------------------------
+     本地音频（IndexedDB）
+     ------------------------------------------------------------ */
+  function openMediaDb() {
+    return new Promise(function (resolve, reject) {
+      if (typeof indexedDB === "undefined") {
+        reject(new Error("IndexedDB unavailable"));
+        return;
+      }
+      var request = indexedDB.open(MEDIA_DB, 1);
+      request.onupgradeneeded = function () {
+        var db = request.result;
+        if (!db.objectStoreNames.contains(MEDIA_STORE)) db.createObjectStore(MEDIA_STORE);
+      };
+      request.onsuccess = function () {
+        resolve(request.result);
+      };
+      request.onerror = function () {
+        reject(request.error);
+      };
+    });
+  }
+
+  function mediaPut(key, value) {
+    return openMediaDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(MEDIA_STORE, "readwrite");
+        tx.objectStore(MEDIA_STORE).put(value, key);
+        tx.oncomplete = function () {
+          resolve();
+        };
+        tx.onerror = function () {
+          reject(tx.error);
+        };
+      });
+    });
+  }
+
+  function mediaGet(key) {
+    return openMediaDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(MEDIA_STORE, "readonly");
+        var req = tx.objectStore(MEDIA_STORE).get(key);
+        req.onsuccess = function () {
+          resolve(req.result || null);
+        };
+        req.onerror = function () {
+          reject(req.error);
+        };
+      });
+    });
+  }
+
+  function mediaDelete(key) {
+    return openMediaDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(MEDIA_STORE, "readwrite");
+        tx.objectStore(MEDIA_STORE).delete(key);
+        tx.oncomplete = function () {
+          resolve();
+        };
+        tx.onerror = function () {
+          reject(tx.error);
+        };
+      });
+    });
+  }
+
+  function loadCustomSound() {
+    return mediaGet("custom")
+      .then(function (record) {
+        if (record && record.blob) {
+          if (state.customSound) URL.revokeObjectURL(state.customSound.url);
+          state.customSound = {
+            url: URL.createObjectURL(record.blob),
+            name: record.name || "自定义音频",
+            type: record.type || record.blob.type,
+          };
+        }
+      })
+      .catch(function () {});
+  }
+
+  function setCustomSoundFromBlob(blob, name) {
+    if (!blob || !blob.size) return Promise.reject(new Error("空音频文件"));
+    if (blob.size > 8 * 1024 * 1024) return Promise.reject(new Error("音频文件超过 8MB"));
+    return mediaPut("custom", { blob: blob, name: name, type: blob.type }).catch(function () {
+      /* 存储失败也允许本次会话使用 */
+    }).then(function () {
+      if (state.customSound) URL.revokeObjectURL(state.customSound.url);
+      state.customSound = {
+        url: URL.createObjectURL(blob),
+        name: name || "自定义音频",
+        type: blob.type,
+      };
+      state.settings.sound = "custom";
+      save();
+      applySettingsUI();
+      toast("已使用本地音频作为铃声");
+    });
+  }
+
+  function clearCustomSound() {
+    return mediaDelete("custom")
+      .catch(function () {})
+      .then(function () {
+        if (state.customSound) URL.revokeObjectURL(state.customSound.url);
+        state.customSound = null;
+        if (state.settings.sound === "custom") state.settings.sound = "classic";
+        save();
+        applySettingsUI();
+      });
   }
 
   /* ------------------------------------------------------------
@@ -170,7 +413,20 @@
     this.playing = false;
     this.loop = null;
     this.pattern = "classic";
+    this.audio = null;
+    this.volume = 70;
   }
+
+  Ringer.prototype.setVolume = function (value) {
+    this.volume = clamp(Math.round(Number(value) || 0), 0, 100);
+    if (this.audio) {
+      try {
+        this.audio.volume = this.volume / 100;
+      } catch (err) {
+        /* ignore */
+      }
+    }
+  };
 
   Ringer.prototype.ensure = function () {
     try {
@@ -193,10 +449,12 @@
       var osc = ctx.createOscillator();
       var gain = ctx.createGain();
       var start = ctx.currentTime + offset;
+      var master = this.volume / 100;
+      var peak = Math.max(0.0001, (volume || 0.26) * master);
       osc.type = type || "sine";
       osc.frequency.value = freq;
       gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.exponentialRampToValueAtTime(volume || 0.26, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(peak, start + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -221,25 +479,97 @@
     }
   };
 
-  Ringer.prototype.start = function (pattern) {
+  Ringer.prototype.startCustomAudio = function (url) {
+    var self = this;
+    this.stop();
+    try {
+      var audio = new Audio(url);
+      audio.loop = true;
+      audio.volume = this.volume / 100;
+      audio.addEventListener("error", function () {
+        /* 自定义音频失效时退化为经典铃声 */
+        if (self.playing) {
+          self.audio = null;
+          self.schedule("classic");
+          self.loop = setInterval(function () {
+            if (self.playing) self.schedule("classic");
+          }, 2100);
+        }
+      });
+      var play = audio.play();
+      if (play && play.catch) play.catch(function () {});
+      this.audio = audio;
+      this.playing = true;
+    } catch (err) {
+      this.schedule("classic");
+      this.loop = setInterval(function () {
+        if (self.playing) self.schedule("classic");
+      }, 2100);
+    }
+  };
+
+  Ringer.prototype.start = function (pattern, customUrl) {
+    this.stop();
+    if (pattern === "silent") return;
+    this.pattern = pattern;
+    this.ensure();
+    if (pattern === "custom" && customUrl) {
+      this.startCustomAudio(customUrl);
+      return;
+    }
+    this.playing = true;
+    var self = this;
+    this.schedule(pattern);
+    this.loop = setInterval(function () {
+      if (self.playing) self.schedule(pattern);
+    }, 2100);
+  };
+
+  Ringer.prototype.startOnce = function (pattern, customUrl) {
+    this.stop();
+    if (pattern === "silent") return;
+    this.ensure();
+    this.playing = true;
+    var self = this;
+    if (pattern === "custom" && customUrl) {
+      try {
+        var audio = new Audio(customUrl);
+        audio.loop = false;
+        audio.volume = this.volume / 100;
+        audio.addEventListener("ended", function () {
+          self.playing = false;
+          self.audio = null;
+        });
+        var play = audio.play();
+        if (play && play.catch) play.catch(function () {});
+        this.audio = audio;
+      } catch (err) {
+        this.schedule("classic");
+      }
+      return;
+    }
+    this.schedule(pattern);
+    setTimeout(function () {
+      self.playing = false;
+    }, 900);
+  };
+
+  Ringer.prototype.preview = function (pattern, customUrl) {
     this.stop();
     if (pattern === "silent") return;
     this.pattern = pattern;
     this.playing = true;
-    this.ensure();
-    var self = this;
-    this.schedule(pattern);
-    this.loop = setInterval(function () {
-      if (self.playing) self.schedule(self.pattern);
-    }, 2100);
-  };
-
-  Ringer.prototype.preview = function (pattern) {
-    this.stop();
-    if (pattern === "silent") return;
-    this.pattern = pattern;
-    this.ensure();
-    this.schedule(pattern);
+    if (pattern === "custom" && customUrl) {
+      this.startCustomAudio(customUrl);
+      var self = this;
+      setTimeout(function () {
+        self.stop();
+      }, 4000);
+    } else {
+      this.ensure();
+      this.schedule(pattern);
+      this.playing = false;
+    }
   };
 
   Ringer.prototype.stop = function () {
@@ -248,6 +578,16 @@
       clearInterval(this.loop);
       this.loop = null;
     }
+    if (this.audio) {
+      try {
+        this.audio.pause();
+        this.audio.removeAttribute("src");
+        this.audio.load();
+      } catch (err) {
+        /* ignore */
+      }
+      this.audio = null;
+    }
   };
 
   var ringer = new Ringer();
@@ -255,22 +595,41 @@
   /* ------------------------------------------------------------
      震动
      ------------------------------------------------------------ */
-  function startVibration() {
-    if (!state.settings.vibrate || !navigator.vibrate) return;
-    var pattern = [0, 420, 200, 420, 200, 640];
-    try {
-      navigator.vibrate(pattern);
-    } catch (err) {
-      return;
-    }
+  function startVibration(patternName) {
+    var conf = VIBRATION_PATTERNS[patternName] || VIBRATION_PATTERNS.normal;
     stopVibrationTimer();
-    vibTimer = setInterval(function () {
+    var native = nativeVibrate(conf.pattern);
+    if (!native) {
+      if (!navigator.vibrate) return;
       try {
-        navigator.vibrate(pattern);
+        navigator.vibrate(conf.pattern);
+      } catch (err) {
+        return;
+      }
+    }
+    vibTimer = setInterval(function () {
+      var nativeLoop = nativeVibrate(conf.pattern);
+      if (nativeLoop || !navigator.vibrate) return;
+      try {
+        navigator.vibrate(conf.pattern);
       } catch (err) {
         /* ignore */
       }
-    }, 2400);
+    }, conf.interval);
+  }
+
+  function previewVibration(patternName) {
+    var conf = VIBRATION_PATTERNS[patternName] || VIBRATION_PATTERNS.normal;
+    if (nativeVibrate(conf.pattern)) return;
+    if (!navigator.vibrate) {
+      toast("当前环境不支持震动");
+      return;
+    }
+    try {
+      navigator.vibrate(conf.pattern);
+    } catch (err) {
+      /* ignore */
+    }
   }
 
   function stopVibrationTimer() {
@@ -282,6 +641,7 @@
 
   function stopVibration() {
     stopVibrationTimer();
+    nativeVibrate([0]);
     if (navigator.vibrate) {
       try {
         navigator.vibrate(0);
@@ -353,6 +713,85 @@
   }
 
   /* ------------------------------------------------------------
+     外观与字号
+     ------------------------------------------------------------ */
+  function applyAppearance(forceFit) {
+    var s = state.settings;
+    var root = document.documentElement;
+    if (s.theme === "system") delete root.dataset.theme;
+    else root.dataset.theme = s.theme;
+
+    root.style.setProperty("--top-name-size", s.topNameSize + "px");
+    root.style.setProperty("--top-time-size", s.topTimeSize + "px");
+    root.style.setProperty("--timer-name-size", s.timerNameSize + "px");
+    root.style.setProperty("--timer-digits-size", s.timerDigitsSize + "px");
+    root.style.setProperty("--alarm-name-size", s.alarmNameSize + "px");
+
+    if (el.topbar) {
+      el.topbar.classList.toggle("no-subtitle", !s.showSubtitle);
+      el.topbar.classList.toggle("no-progress", !s.showProgress);
+    }
+    if (el.ring) el.ring.classList.toggle("no-ring", !s.showRing);
+    ringer.setVolume(s.volume);
+
+    if (forceFit) {
+      fitKeys.bar = "";
+      fitKeys.timer = "";
+    }
+    var active = E.activeTask(state.tasks, state.selectedId);
+    fitBarName(active);
+    if (state.view === "timer") fitTimerName(selectedTask());
+    if (!el.alarm.hidden) fitAlarmName();
+  }
+
+  function fitBarName(active) {
+    if (!active || !el.barName || !el.barName.clientWidth) return;
+    var s = state.settings;
+    var key = [
+      active.id,
+      active.name,
+      s.topNameSize,
+      s.topMinSize,
+      s.topMaxLines,
+      s.topAutoShrink ? 1 : 0,
+      window.innerWidth,
+    ].join("|");
+    if (fitKeys.bar === key) return;
+    fitKeys.bar = key;
+    fitText(el.barName, {
+      base: s.topNameSize,
+      min: s.topMinSize,
+      maxLines: s.topMaxLines,
+      autoShrink: s.topAutoShrink,
+      lineHeight: 1.3,
+    });
+  }
+
+  function fitTimerName(task) {
+    if (!task || !el.timerTaskFull || !el.timerTaskFull.clientWidth) return;
+    var s = state.settings;
+    var key = [task.id, task.name, s.timerNameSize, s.showRing ? 1 : 0, window.innerWidth].join("|");
+    if (fitKeys.timer === key) return;
+    fitKeys.timer = key;
+    fitText(el.timerTaskFull, {
+      base: s.timerNameSize,
+      min: 9,
+      maxLines: 3,
+      lineHeight: 1.35,
+    });
+  }
+
+  function fitAlarmName() {
+    if (!el.alarmTask || !el.alarmTask.clientWidth) return;
+    fitText(el.alarmTask, {
+      base: state.settings.alarmNameSize,
+      min: 11,
+      maxLines: 5,
+      lineHeight: 1.35,
+    });
+  }
+
+  /* ------------------------------------------------------------
      顶部常驻条
      ------------------------------------------------------------ */
   function barState(task) {
@@ -379,6 +818,8 @@
     var cls = barState(active);
     if (cls) classes.push(cls);
     if (timeText.length > 5) classes.push("long");
+    if (!state.settings.showSubtitle) classes.push("no-subtitle");
+    if (!state.settings.showProgress) classes.push("no-progress");
     el.topbar.className = classes.join(" ");
 
     if (!active) {
@@ -389,8 +830,11 @@
       el.barToggle.disabled = true;
       el.barReset.disabled = true;
       el.barProgress.style.width = "0%";
+      el.barName.style.fontSize = "";
+      fitKeys.bar = "";
     } else {
       el.barName.textContent = active.name;
+      el.barName.title = active.name;
       el.barSub.textContent = barSubText(active);
       el.barTime.textContent = timeText;
       el.barToggle.disabled = false;
@@ -398,6 +842,7 @@
       el.barProgress.style.width = (E.elapsedRatio(active) * 100).toFixed(2) + "%";
       el.barToggle.setAttribute("aria-label", active.running ? "暂停" : "开始");
       el.barToggle.querySelector("use").setAttribute("href", active.running ? "#i-pause" : "#i-play");
+      fitBarName(active);
     }
     document.title = active && active.running ? timeText + " · " + active.name : "我的时钟";
   }
@@ -532,20 +977,31 @@
     });
   }
 
+  function timerStateText(task) {
+    if (task.completed) return "已完成";
+    if (task.running) return "进行中";
+    if (E.isEnded(task)) return "本轮结束";
+    if (task.remainingMs < task.roundSeconds * 1000) return "已暂停";
+    return "待开始";
+  }
+
   function updateTimerView() {
     var task = selectedTask();
     var ring = el.ring;
     if (!task) {
       el.timerDigits.textContent = "00:00";
       el.timerDigits.classList.remove("long");
-      el.timerTask.textContent = "选择任务";
+      el.timerTaskFull.textContent = "选择任务";
+      el.timerTaskFull.style.fontSize = "";
+      el.timerState.textContent = "待开始";
       el.timerStats.textContent = "预计 — · 实际 —";
       el.timerToggle.textContent = "开始";
       el.timerToggle.disabled = true;
       el.timerReset.disabled = true;
       el.ringFill.style.strokeDashoffset = String(RING_C);
-      ring.className = "ring";
+      ring.className = "ring" + (state.settings.showRing ? "" : " no-ring");
       el.timerRoundLabel.textContent = "每轮 10 分";
+      fitKeys.timer = "";
       return;
     }
 
@@ -553,7 +1009,9 @@
     el.timerReset.disabled = false;
     el.timerDigits.textContent = E.formatMs(task.remainingMs);
     el.timerDigits.classList.toggle("long", el.timerDigits.textContent.length > 5);
-    el.timerTask.textContent = task.name;
+    el.timerTaskFull.textContent = task.name;
+    el.timerTaskFull.title = task.name;
+    el.timerState.textContent = timerStateText(task);
     el.timerStats.textContent =
       "预计 " + E.formatMs(task.expectedSeconds * 1000) + " · 实际 " + E.formatMs(task.workedMs);
     el.timerToggle.textContent = task.running
@@ -568,11 +1026,14 @@
     else if (task.running) ringClass += " running";
     else if (E.isEnded(task)) ringClass += " ended";
     else if (task.remainingMs < task.roundSeconds * 1000) ringClass += " paused";
+    if (!state.settings.showRing) ringClass += " no-ring";
     ring.className = ringClass;
 
     var ratio = E.remainingRatio(task);
     el.ringFill.style.strokeDasharray = String(RING_C);
     el.ringFill.style.strokeDashoffset = String(RING_C * (1 - ratio));
+
+    fitTimerName(task);
 
     var chips = el.taskChips.querySelectorAll(".chip");
     for (var i = 0; i < chips.length; i++) {
@@ -675,6 +1136,12 @@
       else tabs[i].removeAttribute("aria-current");
     }
     window.scrollTo(0, 0);
+    if (name === "timer") {
+      fitKeys.timer = "";
+      requestAnimationFrame(function () {
+        fitTimerName(selectedTask());
+      });
+    }
   }
 
   /* ------------------------------------------------------------
@@ -811,7 +1278,8 @@
           renderTasks();
           renderChips();
           updateAll();
-          openDoneSheet(current);
+          if (state.settings.showDoneStats) openDoneSheet(current);
+          else toast("已完成任务");
         });
         el.sheet.querySelector('[data-act="delete"]').addEventListener("click", function () {
           var btn = this;
@@ -902,13 +1370,47 @@
   /* ------------------------------------------------------------
      闹钟
      ------------------------------------------------------------ */
+  function startAlarmEffects() {
+    var s = state.settings;
+    var mode = s.alertMode;
+    var ring = mode === "sound" || mode === "both";
+    var vibrate = mode === "vibrate" || mode === "both";
+    var customUrl = state.customSound ? state.customSound.url : null;
+
+    clearTimeout(ringTimer);
+    ringer.setVolume(s.volume);
+    if (ring) {
+      if (s.ringDuration === -1) {
+        ringer.startOnce(s.sound, customUrl);
+      } else {
+        ringer.start(s.sound, customUrl);
+        if (s.ringDuration > 0) {
+          ringTimer = setTimeout(function () {
+            ringer.stop();
+          }, s.ringDuration * 1000);
+        }
+      }
+    }
+    if (vibrate) startVibration(s.vibratePattern);
+    state.lastAlert = {
+      mode: mode,
+      ring: ring,
+      vibrate: vibrate,
+      sound: s.sound,
+      active: true,
+      at: Date.now(),
+    };
+  }
+
   function showAlarm(task) {
     state.alarmTaskId = task.id;
     el.alarmTask.textContent = task.name;
     el.alarm.hidden = false;
-    ringer.start(state.settings.sound);
-    startVibration();
+    startAlarmEffects();
     document.body.classList.add("alarm-open");
+    requestAnimationFrame(function () {
+      fitAlarmName();
+    });
     try {
       el.alarmOk.focus();
     } catch (err) {
@@ -931,8 +1433,10 @@
   }
 
   function dismissAlarm() {
+    clearTimeout(ringTimer);
     ringer.stop();
     stopVibration();
+    if (state.lastAlert) state.lastAlert.active = false;
     document.body.classList.remove("alarm-open");
     el.alarm.hidden = true;
     var task = state.alarmTaskId ? findTask(state.alarmTaskId) : null;
@@ -957,32 +1461,73 @@
   /* ------------------------------------------------------------
      设置
      ------------------------------------------------------------ */
-  function applySettingsUI() {
-    var sound = state.settings.sound || "classic";
-    var buttons = el.soundSeg.querySelectorAll("button");
+  function markSegmented(container, attr, value) {
+    if (!container) return;
+    var buttons = container.querySelectorAll("button");
     for (var i = 0; i < buttons.length; i++) {
-      buttons[i].classList.toggle("active", buttons[i].dataset.sound === sound);
-      buttons[i].setAttribute("aria-checked", buttons[i].dataset.sound === sound ? "true" : "false");
+      var on = buttons[i].dataset[attr] === String(value);
+      buttons[i].classList.toggle("active", on);
+      buttons[i].setAttribute("aria-checked", on ? "true" : "false");
     }
-    el.vibrateToggle.checked = !!state.settings.vibrate;
-    el.keepAwakeToggle.checked = !!state.settings.keepAwake;
+  }
+
+  function setRange(input, output, value, suffix) {
+    if (input) input.value = String(value);
+    if (output) output.textContent = value + (suffix || "");
+  }
+
+  function applySettingsUI() {
+    var s = state.settings;
+    var ringEnabled = s.alertMode === "sound" || s.alertMode === "both";
+    var vibrateEnabled = s.alertMode === "vibrate" || s.alertMode === "both";
+
+    markSegmented(el.alertModeSeg, "mode", s.alertMode);
+    el.alertModeNote.textContent = ALERT_NOTE[s.alertMode] || ALERT_NOTE.both;
+    el.soundGroup.hidden = !ringEnabled;
+    el.vibGroup.hidden = !vibrateEnabled;
+
+    markSegmented(el.soundSeg, "sound", s.sound);
+    el.customSoundRow.hidden = s.sound !== "custom";
+    el.customSoundName.textContent = state.customSound ? state.customSound.name : "未选择文件";
+    el.customSoundClear.disabled = !state.customSound;
+    setRange(el.volumeRange, el.volumeOut, s.volume, "%");
+    markSegmented(el.ringDurationSeg, "duration", s.ringDuration);
+    markSegmented(el.vibPatternSeg, "pattern", s.vibratePattern);
+
+    setRange(el.topNameRange, el.topNameOut, s.topNameSize, "px");
+    setRange(el.topMinRange, el.topMinOut, s.topMinSize, "px");
+    setRange(el.topTimeRange, el.topTimeOut, s.topTimeSize, "px");
+    setRange(el.timerNameRange, el.timerNameOut, s.timerNameSize, "px");
+    setRange(el.timerDigitsRange, el.timerDigitsOut, s.timerDigitsSize, "px");
+    setRange(el.alarmNameRange, el.alarmNameOut, s.alarmNameSize, "px");
+    markSegmented(el.topLinesSeg, "lines", s.topMaxLines);
+    el.topAutoShrink.checked = s.topAutoShrink;
+    el.showSubtitleToggle.checked = s.showSubtitle;
+    el.showProgressToggle.checked = s.showProgress;
+    el.showRingToggle.checked = s.showRing;
+    el.showDoneStatsToggle.checked = s.showDoneStats;
+    markSegmented(el.themeSeg, "themeChoice", s.theme);
+    el.keepAwakeToggle.checked = s.keepAwake;
 
     if (!notificationSupported()) {
       el.notifyToggle.checked = false;
       el.notifyToggle.disabled = true;
       el.notifySub.textContent = "当前环境不支持系统通知";
     } else if (Notification.permission === "granted") {
-      el.notifyToggle.checked = !!state.settings.notify;
+      el.notifyToggle.checked = !!s.notify;
+      el.notifyToggle.disabled = false;
       el.notifySub.textContent = "时间到时在通知栏提示";
     } else if (Notification.permission === "denied") {
       el.notifyToggle.checked = false;
       el.notifyToggle.disabled = true;
       el.notifySub.textContent = "通知权限被拒绝，可在系统设置中开启";
-      state.settings.notify = false;
+      s.notify = false;
     } else {
       el.notifyToggle.checked = false;
+      el.notifyToggle.disabled = false;
       el.notifySub.textContent = "开启后会在通知栏提示（需授权）";
     }
+    applyAppearance(true);
   }
 
   /* ------------------------------------------------------------
@@ -1036,19 +1581,60 @@
     el.ring = $("#ring");
     el.ringFill = $("#ringFill");
     el.timerDigits = $("#timerDigits");
-    el.timerTask = $("#timerTask");
+    el.timerTaskFull = $("#timerTaskFull");
+    el.timerState = $("#timerState");
     el.timerStats = $("#timerStats");
     el.timerRoundLabel = $("#timerRoundLabel");
     el.timerToggle = $("#timerToggle");
     el.timerReset = $("#timerReset");
     el.quickDurations = $("#quickDurations");
+
+    el.alertModeSeg = $("#alertModeSeg");
+    el.alertModeNote = $("#alertModeNote");
+    el.soundGroup = $("#soundGroup");
+    el.vibGroup = $("#vibGroup");
     el.soundSeg = $("#soundSeg");
+    el.customSoundRow = $("#customSoundRow");
+    el.customSoundName = $("#customSoundName");
+    el.customSoundPick = $("#customSoundPick");
+    el.customSoundClear = $("#customSoundClear");
+    el.soundFile = $("#soundFile");
+    el.volumeRange = $("#volumeRange");
+    el.volumeOut = $("#volumeOut");
+    el.ringDurationSeg = $("#ringDurationSeg");
     el.previewSound = $("#previewSound");
-    el.vibrateToggle = $("#vibrateToggle");
+    el.vibPatternSeg = $("#vibPatternSeg");
+    el.previewVibration = $("#previewVibration");
+
+    el.topNameRange = $("#topNameRange");
+    el.topNameOut = $("#topNameOut");
+    el.topAutoShrink = $("#topAutoShrink");
+    el.topMinRange = $("#topMinRange");
+    el.topMinOut = $("#topMinOut");
+    el.topLinesSeg = $("#topLinesSeg");
+    el.topTimeRange = $("#topTimeRange");
+    el.topTimeOut = $("#topTimeOut");
+    el.showSubtitleToggle = $("#showSubtitleToggle");
+    el.showProgressToggle = $("#showProgressToggle");
+
+    el.timerNameRange = $("#timerNameRange");
+    el.timerNameOut = $("#timerNameOut");
+    el.timerDigitsRange = $("#timerDigitsRange");
+    el.timerDigitsOut = $("#timerDigitsOut");
+    el.showRingToggle = $("#showRingToggle");
+
+    el.alarmNameRange = $("#alarmNameRange");
+    el.alarmNameOut = $("#alarmNameOut");
+    el.showDoneStatsToggle = $("#showDoneStatsToggle");
+
+    el.themeSeg = $("#themeSeg");
     el.keepAwakeToggle = $("#keepAwakeToggle");
     el.notifyToggle = $("#notifyToggle");
     el.notifySub = $("#notifySub");
+    el.clearDoneRow = $("#clearDoneRow");
+    el.clearAllRow = $("#clearAllRow");
     el.installRow = $("#installRow");
+
     el.sheet = $("#sheet");
     el.sheetBody = $("#sheetBody");
     el.sheetBackdrop = $("#sheetBackdrop");
@@ -1056,6 +1642,113 @@
     el.alarmTask = $("#alarmTask");
     el.alarmOk = $("#alarmOk");
     el.toast = $("#toast");
+  }
+
+  function previewCurrentSound() {
+    var s = state.settings;
+    if (s.alertMode === "vibrate" || s.alertMode === "silent") {
+      toast("当前提醒方式不播放铃声");
+      return;
+    }
+    if (s.sound === "custom" && !state.customSound) {
+      toast("请先选择一个本地音频文件");
+      return;
+    }
+    ringer.setVolume(s.volume);
+    ringer.preview(s.sound, state.customSound ? state.customSound.url : null);
+  }
+
+  function bindRange(input, output, key, suffix, min, max, after) {
+    if (!input) return;
+    input.addEventListener("input", function () {
+      var value = clamp(Number(input.value) || 0, min, max);
+      if (key === "topNameSize" && state.settings.topMinSize > value) {
+        state.settings.topMinSize = value;
+      }
+      if (key === "topMinSize" && value > state.settings.topNameSize) {
+        value = state.settings.topNameSize;
+        input.value = String(value);
+      }
+      state.settings[key] = value;
+      if (output) output.textContent = value + suffix;
+      applyAppearance(true);
+      if (after) after(value);
+      saveSoon();
+    });
+    input.addEventListener("change", function () {
+      save();
+      applySettingsUI();
+    });
+  }
+
+  function bindSwitch(input, key, after) {
+    if (!input) return;
+    input.addEventListener("change", function () {
+      state.settings[key] = input.checked;
+      save();
+      applyAppearance(true);
+      if (after) after();
+      updateAll();
+    });
+  }
+
+  function armTwoStep(button, action) {
+    var label = button.querySelector(".row-label");
+    if (!label) return;
+    if (button.dataset.armed === "1") {
+      button.dataset.armed = "0";
+      label.textContent = button.dataset.originalLabel || label.textContent;
+      action();
+      return;
+    }
+    button.dataset.armed = "1";
+    button.dataset.originalLabel = label.textContent;
+    label.textContent = "再点一次确认";
+    setTimeout(function () {
+      if (button.dataset.armed === "1") {
+        button.dataset.armed = "0";
+        label.textContent = button.dataset.originalLabel;
+      }
+    }, 3000);
+  }
+
+  function clearCompletedTasks() {
+    state.tasks = state.tasks.filter(function (task) {
+      return !task.completed;
+    });
+    if (!findTask(state.selectedId)) {
+      state.selectedId = state.tasks.length ? state.tasks[0].id : null;
+    }
+    state.alarmQueue = state.alarmQueue.filter(function (id) {
+      return !!findTask(id);
+    });
+    save();
+    renderTasks();
+    renderChips();
+    updateAll();
+    toast("已清空已完成任务");
+  }
+
+  function clearAllData() {
+    state.tasks = [];
+    state.selectedId = null;
+    state.alarmQueue = [];
+    state.settings = normalizeSettings(null);
+    if (state.customSound) URL.revokeObjectURL(state.customSound.url);
+    state.customSound = null;
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch (err) {
+      /* ignore */
+    }
+    mediaDelete("custom").catch(function () {});
+    save();
+    renderTasks();
+    renderChips();
+    applySettingsUI();
+    updateAll();
+    setView("list");
+    toast("已清空全部数据");
   }
 
   function bindEvents() {
@@ -1142,34 +1835,110 @@
       });
     }
 
+    el.alertModeSeg.addEventListener("click", function (event) {
+      var btn = event.target.closest("button[data-mode]");
+      if (!btn) return;
+      state.settings.alertMode = btn.dataset.mode;
+      save();
+      applySettingsUI();
+      haptic(8);
+      toast(ALERT_NOTE[state.settings.alertMode]);
+    });
+
     el.soundSeg.addEventListener("click", function (event) {
       var btn = event.target.closest("button[data-sound]");
       if (!btn) return;
+      if (btn.dataset.sound === "custom" && !state.customSound) {
+        toast("请选择一个本地音频文件");
+        el.soundFile.click();
+        return;
+      }
       state.settings.sound = btn.dataset.sound;
       save();
       applySettingsUI();
       haptic(6);
-      if (btn.dataset.sound !== "silent") ringer.preview(state.settings.sound);
+      if (btn.dataset.sound !== "custom") ringer.preview(state.settings.sound);
     });
 
-    el.previewSound.addEventListener("click", function () {
-      if (state.settings.sound === "silent") {
-        toast("当前是静音提醒");
-        return;
-      }
-      ringer.preview(state.settings.sound);
+    el.customSoundPick.addEventListener("click", function () {
+      el.soundFile.click();
+    });
+    el.customSoundClear.addEventListener("click", function () {
+      clearCustomSound();
+      toast("已删除本地音频");
+    });
+    el.soundFile.addEventListener("change", function () {
+      var file = el.soundFile.files && el.soundFile.files[0];
+      el.soundFile.value = "";
+      if (!file) return;
+      setCustomSoundFromBlob(file, file.name).catch(function (err) {
+        toast(err.message || "音频加载失败");
+      });
     });
 
-    el.vibrateToggle.addEventListener("change", function () {
-      state.settings.vibrate = el.vibrateToggle.checked;
+    el.previewSound.addEventListener("click", previewCurrentSound);
+    el.previewVibration.addEventListener("click", function () {
+      previewVibration(state.settings.vibratePattern);
+    });
+
+    bindRange(el.volumeRange, el.volumeOut, "volume", "%", 0, 100, function (value) {
+      ringer.setVolume(value);
+    });
+    bindRange(el.topNameRange, el.topNameOut, "topNameSize", "px", 9, 22);
+    bindRange(el.topMinRange, el.topMinOut, "topMinSize", "px", 7, 16);
+    bindRange(el.topTimeRange, el.topTimeOut, "topTimeSize", "px", 18, 36);
+    bindRange(el.timerNameRange, el.timerNameOut, "timerNameSize", "px", 10, 28);
+    bindRange(el.timerDigitsRange, el.timerDigitsOut, "timerDigitsSize", "px", 36, 88);
+    bindRange(el.alarmNameRange, el.alarmNameOut, "alarmNameSize", "px", 12, 30);
+
+    bindSwitch(el.topAutoShrink, "topAutoShrink");
+    bindSwitch(el.showSubtitleToggle, "showSubtitle");
+    bindSwitch(el.showProgressToggle, "showProgress");
+    bindSwitch(el.showRingToggle, "showRing");
+    bindSwitch(el.showDoneStatsToggle, "showDoneStats");
+    bindSwitch(el.keepAwakeToggle, "keepAwake", syncWakeLock);
+
+    el.topLinesSeg.addEventListener("click", function (event) {
+      var btn = event.target.closest("button[data-lines]");
+      if (!btn) return;
+      state.settings.topMaxLines = Number(btn.dataset.lines);
       save();
-      haptic(14);
+      applySettingsUI();
+      haptic(6);
     });
 
-    el.keepAwakeToggle.addEventListener("change", function () {
-      state.settings.keepAwake = el.keepAwakeToggle.checked;
+    el.ringDurationSeg.addEventListener("click", function (event) {
+      var btn = event.target.closest("button[data-duration]");
+      if (!btn) return;
+      state.settings.ringDuration = Number(btn.dataset.duration);
       save();
-      syncWakeLock();
+      applySettingsUI();
+      haptic(6);
+    });
+
+    el.vibPatternSeg.addEventListener("click", function (event) {
+      var btn = event.target.closest("button[data-pattern]");
+      if (!btn) return;
+      state.settings.vibratePattern = btn.dataset.pattern;
+      save();
+      applySettingsUI();
+      previewVibration(state.settings.vibratePattern);
+    });
+
+    el.themeSeg.addEventListener("click", function (event) {
+      var btn = event.target.closest("button[data-theme-choice]");
+      if (!btn) return;
+      state.settings.theme = btn.dataset.themeChoice;
+      save();
+      applySettingsUI();
+      haptic(6);
+    });
+
+    el.clearDoneRow.addEventListener("click", function () {
+      armTwoStep(el.clearDoneRow, clearCompletedTasks);
+    });
+    el.clearAllRow.addEventListener("click", function () {
+      armTwoStep(el.clearAllRow, clearAllData);
     });
 
     el.notifyToggle.addEventListener("change", function () {
@@ -1267,6 +2036,9 @@
     renderChips();
     applySettingsUI();
     bindEvents();
+    loadCustomSound().then(function () {
+      applySettingsUI();
+    });
     el.ringFill.style.strokeDasharray = String(RING_C);
     el.ringFill.style.strokeDashoffset = String(RING_C);
     updateAll();
@@ -1294,12 +2066,42 @@
       state.alarmTaskId = "preview";
       el.alarmTask.textContent = name || "写周报";
       el.alarm.hidden = false;
-      ringer.start(state.settings.sound);
-      startVibration();
+      startAlarmEffects();
+      document.body.classList.add("alarm-open");
+      requestAnimationFrame(fitAlarmName);
     },
     toggleTask: toggleTask,
     addTask: addTask,
     tick: tick,
+    fitText: fitText,
+    refit: function () {
+      applyAppearance(true);
+      fitAlarmName();
+    },
+    previewSound: previewCurrentSound,
+    previewVibration: function () {
+      previewVibration(state.settings.vibratePattern);
+    },
+    getRinger: function () {
+      return {
+        playing: ringer.playing,
+        volume: ringer.volume,
+        hasAudio: !!ringer.audio,
+        pattern: ringer.pattern,
+      };
+    },
+    setCustomSound: function (dataUrl, name) {
+      return fetch(dataUrl)
+        .then(function (res) {
+          return res.blob();
+        })
+        .then(function (blob) {
+          return setCustomSoundFromBlob(blob, name || "测试音频");
+        });
+    },
+    clearCustomSound: clearCustomSound,
+    clearCompletedTasks: clearCompletedTasks,
+    clearAllData: clearAllData,
   };
 
   /* Android 返回键桥接 */

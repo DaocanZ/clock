@@ -5,9 +5,10 @@
  *  - 校验顶部常驻条的高度、字号、任务名、暂停/继续、进度
  *  - 新增任务、详情弹层改时长/预计、开始计时
  *  - 2 秒倒计时真实归零 → 闹钟弹层 → 关闭
- *  - 设置页切换提醒音 / 震动
- *  - 刷新页面后数据与运行状态恢复
- *  - 输出 7 张效果截图（含模拟手机外框）
+ *  - 铃声 / 仅震动 / 两者 / 静音四种提醒方式、本地自定义铃声
+ *  - 超长任务名在顶部条 / 计时页 / 闹钟里完整显示并自动缩放
+ *  - 字号滑杆、深色主题、设置刷新恢复、360px 窄屏
+ *  - 输出 13 张效果截图（含模拟手机外框）
  *
  * 用法：node android/tests/ui.e2e.mjs
  * 需要本机有 Chromium（Playwright 缓存的 chromium 或 Edge/Chrome），
@@ -339,6 +340,11 @@ async function main() {
     await evalJs(`document.querySelector('.tab[data-view="settings"]').click()`);
     await sleep(300);
     await shot("03-settings.png");
+    await evalJs(`document.querySelector('#topNameRange').scrollIntoView({ block: 'center' })`);
+    await sleep(350);
+    await shot("03b-settings-display.png");
+    await evalJs(`window.scrollTo(0, 0)`);
+    await sleep(200);
 
     await evalJs(`document.querySelector('.tab[data-view="list"]').click()`);
     await sleep(250);
@@ -452,22 +458,138 @@ async function main() {
     await evalJs(`document.querySelector('[data-close]').click()`);
     await sleep(350);
 
-    console.log("\n— 设置持久化 —");
+    console.log("\n— 提醒方式：铃声 / 仅震动 / 两者 / 静音 —");
     await evalJs(`document.querySelector('.tab[data-view="settings"]').click()`);
     await sleep(250);
+    await evalJs(`document.querySelector('[data-mode="vibrate"]').click()`);
+    await sleep(250);
+    check("仅震动模式", await evalJs(`__clock.state.settings.alertMode === 'vibrate'`));
+    check(
+      "仅震动时隐藏铃声设置",
+      await evalJs(`document.querySelector('#soundGroup').hidden === true && document.querySelector('#vibGroup').hidden === false`)
+    );
+    await evalJs(`__clock.previewAlarm('写周报')`);
+    await sleep(350);
+    const vibrateAlert = await evalJs(`__clock.state.lastAlert`);
+    check("仅震动：不响铃只震动", vibrateAlert.ring === false && vibrateAlert.vibrate === true, JSON.stringify(vibrateAlert));
+    check("仅震动：铃声未播放", (await evalJs(`__clock.getRinger().playing`)) === false);
+    await evalJs(`__clock.dismissAlarm()`);
+    await sleep(300);
+
+    await evalJs(`document.querySelector('[data-mode="sound"]').click()`);
+    await sleep(250);
+    await evalJs(`__clock.previewAlarm('写周报')`);
+    await sleep(350);
+    const soundAlert = await evalJs(`__clock.state.lastAlert`);
+    check("铃声模式：只响铃不震动", soundAlert.ring === true && soundAlert.vibrate === false, JSON.stringify(soundAlert));
+    check("铃声模式：铃声正在播放", (await evalJs(`__clock.getRinger().playing`)) === true);
+    await evalJs(`__clock.dismissAlarm()`);
+    await sleep(300);
+
+    await evalJs(`document.querySelector('[data-mode="both"]').click()`);
+    await sleep(250);
+    await evalJs(`__clock.previewAlarm('写周报')`);
+    await sleep(350);
+    const bothAlert = await evalJs(`__clock.state.lastAlert`);
+    check("铃声+震动模式", bothAlert.ring === true && bothAlert.vibrate === true, JSON.stringify(bothAlert));
+    await evalJs(`__clock.dismissAlarm()`);
+    await sleep(300);
+
+    await evalJs(`document.querySelector('[data-mode="silent"]').click()`);
+    await sleep(250);
+    await evalJs(`__clock.previewAlarm('写周报')`);
+    await sleep(350);
+    const silentAlert = await evalJs(`__clock.state.lastAlert`);
+    check("静音模式：只弹提醒", silentAlert.ring === false && silentAlert.vibrate === false, JSON.stringify(silentAlert));
+    await evalJs(`__clock.dismissAlarm()`);
+    await sleep(300);
+    await evalJs(`document.querySelector('[data-mode="both"]').click()`);
+    await sleep(250);
+
+    console.log("\n— 铃声 / 字号 / 主题设置 —");
     await evalJs(`document.querySelector('[data-sound="bright"]').click()`);
     await sleep(250);
-    check("提醒音切换为清脆", await evalJs(`__clock.state.settings.sound === 'bright'`));
-    await evalJs(`document.querySelector('#vibrateToggle').click()`);
+    check("铃声切换为清脆", await evalJs(`__clock.state.settings.sound === 'bright'`));
+
+    await evalJs(`__clock.setCustomSound('data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=', '测试铃声.wav')`);
+    await sleep(500);
+    check("本地音频已保存", await evalJs(`__clock.state.settings.sound === 'custom' && !!__clock.state.customSound`));
+    check(
+      "设置页显示音频文件名",
+      (await evalJs(`document.querySelector('#customSoundName').textContent`)) === "测试铃声.wav"
+    );
+    await evalJs(`document.querySelector('#previewSound').click()`);
+    await sleep(300);
+    check("自定义铃声可试听", (await evalJs(`__clock.getRinger().hasAudio`)) === true);
+    await evalJs(`__clock.clearCustomSound()`);
+    await sleep(400);
+    check("删除本地音频后回到内置铃声", await evalJs(`__clock.state.customSound === null && __clock.state.settings.sound === 'classic'`));
+    await evalJs(`document.querySelector('[data-sound="bright"]').click()`);
     await sleep(200);
-    check("震动开关可切换", await evalJs(`__clock.state.settings.vibrate === false`));
+
+    function setRangeExpr(selector, value) {
+      return `(() => {
+        const input = document.querySelector('${selector}');
+        input.value = '${value}';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`;
+    }
+    await evalJs(setRangeExpr("#topNameRange", 18));
+    await sleep(400);
+    check("顶部任务字号可调", (await evalJs(`__clock.state.settings.topNameSize`)) === 18);
+    check(
+      "顶部任务文字实际变大",
+      (await evalJs(`parseFloat(getComputedStyle(document.querySelector('#barName')).fontSize)`)) === 18
+    );
+    await evalJs(setRangeExpr("#topTimeRange", 30));
+    await sleep(400);
+    check(
+      "时间数字字号可调",
+      (await evalJs(`parseFloat(getComputedStyle(document.querySelector('.bar-time')).fontSize)`)) === 30
+    );
+    await evalJs(setRangeExpr("#timerNameRange", 22));
+    await sleep(300);
+    check("计时页任务字号已保存", (await evalJs(`__clock.state.settings.timerNameSize`)) === 22);
+
+    await evalJs(`document.querySelector('[data-theme-choice="dark"]').click()`);
+    await sleep(300);
+    check("深色主题可切换", (await evalJs(`document.documentElement.dataset.theme`)) === "dark");
+    await evalJs(`document.querySelector('[data-theme-choice="system"]').click()`);
+    await sleep(250);
+    check("跟随系统主题", (await evalJs(`document.documentElement.dataset.theme`)) === undefined);
+
+    console.log("\n— 显示开关 —");
+    await evalJs(`document.querySelector('#showSubtitleToggle').click()`);
+    await sleep(250);
+    check("状态副标题可关闭", await evalJs(`document.querySelector('.topbar').classList.contains('no-subtitle')`));
+    await evalJs(`document.querySelector('#showProgressToggle').click()`);
+    await sleep(250);
+    check("进度线可关闭", await evalJs(`document.querySelector('.topbar').classList.contains('no-progress')`));
+    await evalJs(`document.querySelector('#showRingToggle').click()`);
+    await sleep(300);
+    check("计时圆环可关闭", await evalJs(`document.querySelector('#ring').classList.contains('no-ring')`));
+    await evalJs(`document.querySelector('#showSubtitleToggle').click()`);
+    await evalJs(`document.querySelector('#showProgressToggle').click()`);
+    await evalJs(`document.querySelector('#showRingToggle').click()`);
+    await sleep(300);
+    check(
+      "显示开关可恢复",
+      await evalJs(
+        `!document.querySelector('.topbar').classList.contains('no-subtitle') &&
+         !document.querySelector('.topbar').classList.contains('no-progress') &&
+         !document.querySelector('#ring').classList.contains('no-ring')`
+      )
+    );
 
     console.log("\n— 刷新恢复 —");
     await navigate(base + "/web/index.html");
     check("刷新后任务保留", (await evalJs(`__clock.state.tasks.length`)) === 5);
     check("刷新后名称保留", (await evalJs(`__clock.state.tasks[0].name`)) === "测试任务");
     check("刷新后运行状态继续", await evalJs(`__clock.state.tasks[0].running === true`));
-    check("刷新后设置保留", (await evalJs(`__clock.state.settings.sound`)) === "bright");
+    check("刷新后铃声设置保留", (await evalJs(`__clock.state.settings.sound`)) === "bright");
+    check("刷新后提醒方式保留", (await evalJs(`__clock.state.settings.alertMode`)) === "both");
+    check("刷新后字号设置保留", (await evalJs(`__clock.state.settings.topNameSize`)) === 18);
     check("刷新后顶部条仍有倒计时", /^\d{2}:\d{2}$/.test(await evalJs(`document.querySelector('#barTime').textContent`)));
 
     console.log("\n— 滚动吸顶 —");
@@ -483,6 +605,110 @@ async function main() {
     }))()`);
     check("页面滚动后顶部条吸顶", Math.abs(sticky.top) < 0.6 && sticky.y > 200, `top=${sticky.top}, scrollY=${sticky.y}`);
     check("滚动后仍显示倒计时", /^\d{2}:\d{2}$/.test(sticky.time), sticky.time);
+
+    console.log("\n— 超长任务名：完整显示 + 按比例缩小 —");
+    await navigate(base + "/web/index.html?demo=1");
+    const longName =
+      "这是一个非常非常长的任务名称用来验证顶部条和计时页能够完整显示所有文字绝不省略";
+    await evalJs(`__clock.addTask(${JSON.stringify(longName)})`);
+    await sleep(350);
+    await evalJs(`(() => {
+      __clock.state.tasks.forEach((t) => {
+        if (t.running) __clock.engine.pauseTask(t, Date.now());
+      });
+      const task = __clock.state.tasks[0];
+      __clock.engine.startTask(task, Date.now());
+      __clock.selectTask(task.id);
+      document.querySelector('.tab[data-view="timer"]').click();
+    })()`);
+    await sleep(2300);
+    const fit = await evalJs(`(() => {
+      const bar = document.querySelector('#barName');
+      const full = document.querySelector('#timerTaskFull');
+      const barStyle = getComputedStyle(bar);
+      const barRect = bar.getBoundingClientRect();
+      const fullStyle = getComputedStyle(full);
+      return {
+        barText: bar.textContent,
+        barFont: parseFloat(barStyle.fontSize),
+        barScrollW: bar.scrollWidth,
+        barClientW: bar.clientWidth,
+        barScrollH: bar.scrollHeight,
+        barClientH: bar.clientHeight,
+        barOverflow: barStyle.textOverflow,
+        barHeight: barRect.height,
+        topbarHeight: document.querySelector('.topbar').getBoundingClientRect().height,
+        timerText: full.textContent,
+        timerFont: parseFloat(fullStyle.fontSize),
+        timerScrollW: full.scrollWidth,
+        timerClientW: full.clientWidth,
+        timerScrollH: full.scrollHeight,
+        timerClientH: full.clientHeight,
+      };
+    })()`);
+    check("顶部条任务名完整显示", fit.barText === longName);
+    check("顶部条任务名保持可读字号", fit.barFont <= 14 && fit.barFont >= 9.5, `${fit.barFont}px`);
+    check("顶部条任务名没有横向裁切", fit.barScrollW <= fit.barClientW + 1, `${fit.barScrollW}/${fit.barClientW}`);
+    check("顶部条任务名没有纵向裁切", fit.barScrollH <= fit.barClientH + 1, `${fit.barScrollH}/${fit.barClientH}`);
+    check("顶部条不使用省略号", fit.barOverflow !== "ellipsis", fit.barOverflow);
+    check("顶部条高度仍然可控", fit.topbarHeight <= 140, `${fit.topbarHeight.toFixed(1)}px`);
+    check("计时页任务名完整显示", fit.timerText === longName);
+    check("计时页任务名可缩小且清晰", fit.timerFont >= 9 && fit.timerFont <= 16, `${fit.timerFont}px`);
+    check(
+      "计时页任务名没有裁切",
+      fit.timerScrollW <= fit.timerClientW + 1 && fit.timerScrollH <= fit.timerClientH + 1
+    );
+    await shot("10-long-name.png");
+
+    // 把“最多行数”调到 2 行，应该进一步缩小字号但仍完整显示
+    await evalJs(`document.querySelector('.tab[data-view="settings"]').click()`);
+    await sleep(250);
+    await evalJs(`document.querySelector('[data-lines="2"]').click()`);
+    await sleep(400);
+    await evalJs(`document.querySelector('.tab[data-view="timer"]').click()`);
+    await sleep(500);
+    const shrunk = await evalJs(`(() => {
+      const bar = document.querySelector('#barName');
+      const style = getComputedStyle(bar);
+      return {
+        font: parseFloat(style.fontSize),
+        text: bar.textContent,
+        scrollW: bar.scrollWidth,
+        clientW: bar.clientWidth,
+        maxLines: __clock.state.settings.topMaxLines,
+      };
+    })()`);
+    check("2 行模式下进一步自动缩小", shrunk.font < fit.barFont && shrunk.font >= 9.5, `${fit.barFont}px → ${shrunk.font}px`);
+    check("2 行模式仍完整显示", shrunk.text === longName && shrunk.scrollW <= shrunk.clientW + 1);
+    await evalJs(`document.querySelector('.tab[data-view="settings"]').click()`);
+    await sleep(200);
+    await evalJs(`document.querySelector('[data-lines="3"]').click()`);
+    await sleep(250);
+
+    await evalJs(`__clock.previewAlarm(${JSON.stringify(longName)})`);
+    await sleep(500);
+    const alarmFit = await evalJs(`(() => {
+      const node = document.querySelector('#alarmTask');
+      const style = getComputedStyle(node);
+      return {
+        text: node.textContent,
+        font: parseFloat(style.fontSize),
+        scrollW: node.scrollWidth,
+        clientW: node.clientWidth,
+        scrollH: node.scrollHeight,
+        clientH: node.clientHeight,
+        overflow: style.textOverflow,
+      };
+    })()`);
+    check("闹钟里任务名完整显示", alarmFit.text === longName && alarmFit.overflow !== "ellipsis");
+    check(
+      "闹钟里任务名没有裁切",
+      alarmFit.scrollW <= alarmFit.clientW + 1 && alarmFit.scrollH <= alarmFit.clientH + 1
+    );
+    check("闹钟任务名在合理字号范围", alarmFit.font >= 11 && alarmFit.font <= 19, `${alarmFit.font}px`);
+    await shot("11-alarm-long.png");
+    await evalJs(`__clock.dismissAlarm()`);
+    await sleep(350);
 
     console.log("\n— 360px 窄屏适配 —");
     await cdp.send("Emulation.setDeviceMetricsOverride", {
@@ -511,6 +737,39 @@ async function main() {
     check("窄屏顶部条仍不超过 70px", narrow.barH <= 70, `${narrow.barH.toFixed(1)}px`);
     check("窄屏倒计时清晰", /^\d{2}:\d{2}$/.test(narrow.time), narrow.time);
     await shot("08-narrow.png");
+
+    await evalJs(`__clock.addTask(${JSON.stringify(longName)})`);
+    await sleep(300);
+    await evalJs(`(() => {
+      __clock.state.tasks.forEach((t) => {
+        if (t.running) __clock.engine.pauseTask(t, Date.now());
+      });
+      const task = __clock.state.tasks[0];
+      __clock.engine.startTask(task, Date.now());
+      __clock.selectTask(task.id);
+    })()`);
+    await sleep(900);
+    const narrowLong = await evalJs(`(() => {
+      const bar = document.querySelector('#barName');
+      const style = getComputedStyle(bar);
+      return {
+        text: bar.textContent,
+        font: parseFloat(style.fontSize),
+        scrollW: bar.scrollWidth,
+        clientW: bar.clientWidth,
+        scrollH: bar.scrollHeight,
+        clientH: bar.clientHeight,
+        topbarH: document.querySelector('.topbar').getBoundingClientRect().height,
+      };
+    })()`);
+    check("360px 超长任务名完整显示", narrowLong.text === longName && narrowLong.scrollW <= narrowLong.clientW + 1);
+    check(
+      "360px 超长任务名没有纵向裁切",
+      narrowLong.scrollH <= narrowLong.clientH + 1 && narrowLong.topbarH <= 140,
+      `${narrowLong.scrollH}/${narrowLong.clientH}, bar=${narrowLong.topbarH.toFixed(1)}px`
+    );
+    check("360px 超长任务名字号可读", narrowLong.font >= 9.5 && narrowLong.font <= 14, `${narrowLong.font}px`);
+    await shot("08b-narrow-long.png");
 
     console.log("\n— 深色模式 —");
     await cdp.send("Emulation.setEmulatedMedia", {
