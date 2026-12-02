@@ -345,14 +345,24 @@ h1, h2, p { margin: 0; }
 .add-input {
   flex: 1;
   min-width: 0;
-  height: 47px;
-  padding: 0 15px;
+  height: auto;
+  min-height: 47px;
+  padding: 12px 15px;
   border-radius: 15px;
   border: 1px solid var(--border);
   background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
   font-size: 15px;
+  line-height: 1.45;
   box-shadow: var(--shadow);
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  resize: none;
+  overflow-y: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  -webkit-appearance: none;
 }
 .add-input::placeholder { color: var(--muted); opacity: 0.85; }
 .add-input:focus {
@@ -1030,6 +1040,28 @@ h1, h2, p { margin: 0; }
   color: var(--text);
 }
 .field input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-weak); }
+/* 任务名是多行输入：自动换行 + 跟着内容长高，不用拖动光标找字 */
+.field textarea {
+  width: 100%;
+  min-height: 45px;
+  max-height: 260px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.5;
+  resize: none;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  -webkit-appearance: none;
+}
+.field textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-weak); }
+.add-row { align-items: flex-start; }
 
 .field-row {
   display: flex;

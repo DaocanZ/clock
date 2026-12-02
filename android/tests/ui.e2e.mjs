@@ -395,6 +395,27 @@ async function main() {
     check("新增任务出现在最上方", await evalJs(`__clock.state.tasks[0].name === '测试任务'`));
     check("清单数量 +1", (await evalJs(`document.querySelectorAll('.task-card').length`)) === 5);
 
+    const addBox = await evalJs(`(() => {
+      const box = document.querySelector('#addInput');
+      const before = box.getBoundingClientRect().height;
+      box.value = '长'.repeat(200);
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      const after = box.getBoundingClientRect().height;
+      return { tag: box.tagName, before, after };
+    })()`);
+    check("新建任务也是多行输入框", addBox.tag === "TEXTAREA", addBox.tag);
+    check(
+      "新建任务输入框按内容长高",
+      addBox.after > addBox.before + 20,
+      `${addBox.before.toFixed(0)} → ${addBox.after.toFixed(0)}`
+    );
+    await evalJs(`(() => {
+      const box = document.querySelector('#addInput');
+      box.value = '';
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await sleep(200);
+
     await evalJs(`document.querySelectorAll('.card-info')[0].click()`);
     await sleep(350);
     check("详情中名称正确", (await evalJs(`document.querySelector('#editName').value`)) === "测试任务");
@@ -1008,12 +1029,52 @@ async function main() {
     await shot("16-name-200-alarm.png");
     await evalJs(`__clock.dismissAlarm()`);
     await sleep(350);
-    // 复位：任务名改回 80 字，行数调回默认 3 行，供后面的窄屏用例使用
-    await evalJs(`(() => {
-      const task = __clock.state.tasks[0];
-      task.name = ${JSON.stringify(name80)};
-      __clock.refit();
+    // 改名输入框：多行自适应，200 字不用拖光标
+    await evalJs(`__clock.openTaskSheet(__clock.state.tasks[0].id)`);
+    await sleep(400);
+    const nameBox = await evalJs(`(() => {
+      const box = document.querySelector('#editName');
+      const st = getComputedStyle(box);
+      return {
+        tag: box.tagName,
+        h: box.getBoundingClientRect().height,
+        scrollH: box.scrollHeight,
+        value: box.value.length,
+        overflow: st.overflowY,
+        whiteSpace: st.whiteSpace,
+      };
     })()`);
+    check("任务名是多行输入框", nameBox.tag === "TEXTAREA", nameBox.tag);
+    check("任务名框自动换行", nameBox.whiteSpace !== "nowrap", nameBox.whiteSpace);
+    check("任务名框按内容长高", nameBox.h > 100, `${nameBox.h.toFixed(0)}px`);
+    check(
+      "200 字在框里完整可见（无内部滚动）",
+      nameBox.scrollH <= nameBox.h + 1,
+      `${nameBox.scrollH}/${nameBox.h.toFixed(0)}`
+    );
+    check("框里拿到的是完整任务名", nameBox.value === 200, `${nameBox.value}`);
+    await shot("17-name-200-sheet.png");
+    // 换行会被折成空格，不能带进任务名
+    await evalJs(`(() => {
+      const box = document.querySelector('#editName');
+      box.value = '第一行\\n第二行';
+      box.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await sleep(300);
+    check(
+      "任务名里的换行被折成空格",
+      (await evalJs(`__clock.state.tasks[0].name`)) === "第一行 第二行",
+      await evalJs(`__clock.state.tasks[0].name`)
+    );
+    // 复位：通过详情框改回 80 字（走正规改名路径，任务胶囊/清单会一起刷新）
+    await evalJs(`(() => {
+      const box = document.querySelector('#editName');
+      box.value = ${JSON.stringify(name80)};
+      box.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await sleep(400);
+    await evalJs(`document.querySelector('[data-close]').click()`);
+    await sleep(350);
     await evalJs(`document.querySelector('#topLinesSeg button[data-lines="3"]').click()`);
     await sleep(300);
 
@@ -1383,6 +1444,19 @@ async function main() {
     })()`);
     check("恢复默认设置：悬浮条也回到默认", afterAll.overlayNameSize === 14, `${afterAll.overlayNameSize}`);
     check("恢复默认设置：任务数据保留", afterAll.tasks > 0, `${afterAll.tasks}`);
+
+    await evalJs(`(() => {
+      const box = document.querySelector('#addInput');
+      box.value = '回车新增';
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    })()`);
+    await sleep(350);
+    check(
+      "输入框里回车直接新增（不插换行）",
+      (await evalJs(`__clock.state.tasks[0].name`)) === "回车新增",
+      await evalJs(`__clock.state.tasks[0].name`)
+    );
 
     await cdp.send("Emulation.clearDeviceMetricsOverride");
     await cdp.send("Emulation.setDeviceMetricsOverride", {

@@ -1,5 +1,5 @@
 /* 我的时钟 · 离线缓存：首次打开后断网也能继续计时 */
-const CACHE = "myclock-shell-v9";
+const CACHE = "myclock-shell-v10";
 const ASSETS = [
   "./",
   "./index.html",

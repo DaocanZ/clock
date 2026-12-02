@@ -1467,7 +1467,7 @@
   }
 
   function addTask(name) {
-    var clean = String(name || "").trim();
+    var clean = oneLine(name);
     if (!clean) return;
     var task = E.createTask(clean);
     state.tasks.unshift(task);
@@ -1477,6 +1477,7 @@
     renderChips();
     updateAll();
     el.addInput.value = "";
+    autoGrow(el.addInput, 220);
     el.addInput.focus();
     toast("已添加任务");
     haptic(10);
@@ -1583,7 +1584,7 @@
         icon("close") +
         "</button></div>" +
         '<div class="field"><label class="field-label" for="editName">任务名称</label>' +
-        '<input id="editName" maxlength="200" enterkeyhint="done"></div>' +
+        '<textarea id="editName" rows="2" maxlength="200" enterkeyhint="done"></textarea></div>' +
         '<div class="field-row"><span class="field-label">每轮倒计时（分钟）</span>' +
         '<div class="stepper"><button type="button" data-dur="-60" aria-label="减少一分钟">−</button>' +
         '<input id="editDur" type="number" inputmode="decimal" min="1" max="999" step="1" aria-label="每轮倒计时分钟数">' +
@@ -1629,18 +1630,26 @@
           if (event.key === "Enter") durInput.blur();
         });
 
+        autoGrow(nameInput, 260);
+        nameInput.addEventListener("input", function () {
+          autoGrow(nameInput, 260);
+        });
         nameInput.addEventListener("change", function () {
           var current = findTask(id);
           if (!current) return;
-          E.renameTask(current, nameInput.value);
+          E.renameTask(current, oneLine(nameInput.value));
           nameInput.value = current.name;
+          autoGrow(nameInput, 260);
           save();
           renderTasks();
           renderChips();
           updateAll();
         });
         nameInput.addEventListener("keydown", function (event) {
-          if (event.key === "Enter") nameInput.blur();
+          if (event.key === "Enter") {
+            event.preventDefault();
+            nameInput.blur();
+          }
         });
         expectedInput.addEventListener("change", function () {
           var current = findTask(id);
@@ -1724,6 +1733,21 @@
   }
 
   /** 秒 -> 分钟文本框内容（整分钟不带小数点） */
+  /** 多行输入框跟着内容长高，最多 maxPx 后内部滚动 */
+  function autoGrow(node, maxPx) {
+    if (!node) return;
+    var max = maxPx || 260;
+    node.style.height = "auto";
+    var next = Math.min(node.scrollHeight, max);
+    node.style.height = Math.max(next, 45) + "px";
+    node.style.overflowY = node.scrollHeight > max ? "auto" : "hidden";
+  }
+
+  /** 任务名不允许换行（会破坏通知标题/悬浮条），粘进来的换行折成空格 */
+  function oneLine(text) {
+    return String(text == null ? "" : text).replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim();
+  }
+
   function minutesText(seconds) {
     var minutes = Math.round((Number(seconds) || 0) / 6) / 10;
     return String(minutes);
@@ -2404,6 +2428,16 @@
     el.addForm.addEventListener("submit", function (event) {
       event.preventDefault();
       addTask(el.addInput.value);
+    });
+
+    el.addInput.addEventListener("keydown", function (event) {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        addTask(el.addInput.value);
+      }
+    });
+    el.addInput.addEventListener("input", function () {
+      autoGrow(el.addInput, 220);
     });
 
     el.barMeta.addEventListener("click", function () {
