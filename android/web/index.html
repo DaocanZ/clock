@@ -181,6 +181,27 @@
     </div>
 
     <div class="group">
+      <div class="group-title">主题与悬浮条外观</div>
+      <div class="color-row">
+        <span class="color-label">应用主题色</span>
+        <input class="color-input" type="color" id="accentColor" value="#2f6bdf" aria-label="应用主题色">
+        <span class="color-hex" id="accentColorHex">#2F6BDF</span>
+      </div>
+      <div class="group-hint">影响按钮、倒计时、进度条、圆环和悬浮条时间颜色。</div>
+      <div class="color-row">
+        <span class="color-label">悬浮条背景色</span>
+        <input class="color-input" type="color" id="overlayBgColor" value="#1b2430" aria-label="悬浮条背景色">
+        <span class="color-hex" id="overlayBgColorHex">#1B2430</span>
+      </div>
+      <div class="slider-row">
+        <label for="overlayOpacityRange">悬浮条不透明度</label>
+        <output id="overlayOpacityOut">82%</output>
+        <input type="range" id="overlayOpacityRange" min="20" max="100" step="1" value="82">
+      </div>
+      <div class="group-hint">数值越低越透明，文字会自动加深阴影保证可读；20% 以下不建议。</div>
+    </div>
+
+    <div class="group">
       <div class="group-title">顶部倒计时条</div>
       <label class="row compact">
         <span class="row-text"><span class="row-label">离开 App 后顶部悬浮条</span><span class="row-sub">在其它应用上保持显示（需悬浮窗权限）</span></span>
@@ -313,7 +334,7 @@
       </button>
       <div class="row">
         <span class="row-icon"><svg class="icon"><use href="#i-timer"></use></svg></span>
-        <span class="row-text"><span class="row-label">版本</span><span class="row-sub">我的时钟 Android · 1.2.5</span></span>
+        <span class="row-text"><span class="row-label">版本</span><span class="row-sub">我的时钟 Android · 1.2.6</span></span>
       </div>
     </div>
 

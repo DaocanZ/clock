@@ -81,15 +81,16 @@ build.bat
 - **提醒方式**：铃声 / 仅震动 / 铃声+震动 / 静音；内置 3 种铃声 + 本地音频文件、音量、响铃时长，震动强度可调。
 - **手机倒计时能力**：APK 有前台服务，锁屏/切后台时通知栏常驻倒计时，可暂停/继续/取消；到点响铃/震动/全屏提醒，AlarmManager 兜底进程被杀。
 - **顶部条布局可调**：默认两行（任务名独占整行，倒计时与暂停/重置在下一行，避免文字被按钮挤压），可切回单行紧凑；任务字号 9~28px、时间字号 16~48px、按钮/图标 28~52px、最多行数、最小字号、是否显示重置按钮/副标题/进度线都可调。
+- **主题色与透明度可调**：应用主题色（按钮/倒计时/圆环/进度条）和悬浮条背景色、不透明度（20~100%）都可调；悬浮条时间/按钮跟随主题色，深色底自动用白字、浅色底自动用深色字。
 - **离开 App 顶部悬浮条**：授权“显示在其他应用上层”后，倒计时以系统悬浮窗贴在屏幕顶端，覆盖桌面/其它应用，显示完整任务名、倒计时和暂停/重置；这是真正的系统悬浮窗，不是折叠通知。
-- **安装**：使用 `android/dist/MyClock-1.2.5.apk`（约 242 KB，Android 7.0+）。构建产物不提交，仓库内执行 `android\build-apk.bat` 或：
+- **安装**：使用 `android/dist/MyClock-1.2.6.apk`（约 246 KB，Android 7.0+）。构建产物不提交，仓库内执行 `android\build-apk.bat` 或：
 
   ```powershell
   powershell -ExecutionPolicy Bypass -File android\build-apk.ps1 -SdkDir D:\Android\Sdk
   ```
 
 - **手机/浏览器预览**：`python android/serve.py`，电脑打开 `http://127.0.0.1:8000/web/index.html`；手机访问同一局域网的电脑 IP。想作为 PWA 安装需部署到 HTTPS 静态站点。
-- **测试**：`node android/tests/engine.test.mjs`（15 项计时逻辑）、`node android/tests/ui.e2e.mjs`（126 项安卓视口 UI/交互 + 原生桥模拟测试）。
+- **测试**：`node android/tests/engine.test.mjs`（15 项计时逻辑）、`node android/tests/ui.e2e.mjs`（131 项安卓视口 UI/交互 + 原生桥模拟测试）。
 - **效果图**：`android/screenshots/`（`07-phone-frame.png` 为手机外框模拟图，`10-long-name.png` 为超长任务名完整显示）。
 - 详细说明、设置项、目录结构与已知限制见 [android/README.md](android/README.md)。
 

@@ -617,6 +617,47 @@ async function main() {
     await sleep(250);
     check("可恢复重置按钮", await evalJs(`document.querySelector('#barReset').hidden === false`));
 
+    console.log("\n— 主题色与悬浮条透明度 —");
+    await evalJs(`(() => {
+      const input = document.querySelector('#accentColor');
+      input.value = '#16a34a';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await sleep(300);
+    check(
+      "应用主题色可调",
+      (await evalJs(`getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()`)) === "#16a34a"
+    );
+    check("主题色已保存", (await evalJs(`__clock.state.settings.accentColor`)) === "#16a34a");
+    await evalJs(`(() => {
+      const input = document.querySelector('#overlayBgColor');
+      input.value = '#334455';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await sleep(250);
+    check("悬浮条背景色可调", (await evalJs(`__clock.state.settings.overlayBgColor`)) === "#334455");
+    await evalJs(`(() => {
+      const input = document.querySelector('#overlayOpacityRange');
+      input.value = '55';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await sleep(300);
+    check("悬浮条不透明度可调", (await evalJs(`__clock.state.settings.overlayOpacity`)) === 55);
+    await evalJs(`(() => {
+      const accent = document.querySelector('#accentColor');
+      accent.value = '#2f6bdf';
+      accent.dispatchEvent(new Event('input', { bubbles: true }));
+      const bg = document.querySelector('#overlayBgColor');
+      bg.value = '#1b2430';
+      bg.dispatchEvent(new Event('input', { bubbles: true }));
+      const opacity = document.querySelector('#overlayOpacityRange');
+      opacity.value = '82';
+      opacity.dispatchEvent(new Event('input', { bubbles: true }));
+      opacity.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await sleep(350);
+
     console.log("\n— 刷新恢复 —");
     await navigate(base + "/web/index.html");
     check("刷新后任务保留", (await evalJs(`__clock.state.tasks.length`)) === 5);
@@ -934,6 +975,12 @@ async function main() {
         firstSync.last.alertMode === "both"
     );
     check("同步内容包含悬浮条开关", firstSync.last.overlayEnabled === true);
+    check(
+      "同步内容包含主题色/透明度",
+      firstSync.last.accentColor === "#2f6bdf" &&
+        firstSync.last.overlayBgColor === "#1b2430" &&
+        firstSync.last.overlayOpacity === 82
+    );
     check("启动时已有倒计时会请求通知权限", (await evalJs(`window.__nativePerm`)) === true);
 
     await evalJs(`window.__overlayPermission = false; window.__overlayRequested = false`);

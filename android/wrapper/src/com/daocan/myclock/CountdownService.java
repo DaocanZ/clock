@@ -251,7 +251,10 @@ public class CountdownService extends Service {
                 state.optInt("nameSize", 14),
                 state.optInt("timeSize", 24),
                 state.optInt("buttonSize", 34),
-                state.optBoolean("showReset", true));
+                state.optBoolean("showReset", true),
+                state.optString("accentColor", "#2f6bdf"),
+                state.optString("overlayBgColor", "#1b2430"),
+                state.optInt("overlayOpacity", 82));
     }
 
     private void startTicker() {

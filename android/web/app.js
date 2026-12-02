@@ -19,6 +19,9 @@
     topButtonSize: 34,
     topShowReset: true,
     overlayEnabled: true,
+    accentColor: "#2f6bdf",
+    overlayBgColor: "#1b2430",
+    overlayOpacity: 82,
     showSubtitle: true,
     showProgress: true,
     timerNameSize: 16,
@@ -90,6 +93,48 @@
     return Math.min(max, Math.max(min, value));
   }
 
+  function normalizeHex(value, fallback) {
+    var text = String(value == null ? "" : value).trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(text)) return text.toLowerCase();
+    if (/^[0-9a-fA-F]{6}$/.test(text)) return "#" + text.toLowerCase();
+    return fallback;
+  }
+
+  function hexToRgb(hex) {
+    var value = normalizeHex(hex, "#000000").slice(1);
+    return {
+      r: parseInt(value.slice(0, 2), 16),
+      g: parseInt(value.slice(2, 4), 16),
+      b: parseInt(value.slice(4, 6), 16),
+    };
+  }
+
+  function mixHex(a, b, t) {
+    var ca = hexToRgb(a);
+    var cb = hexToRgb(b);
+    function channel(x, y) {
+      return Math.round(x * (1 - t) + y * t)
+        .toString(16)
+        .padStart(2, "0");
+    }
+    return "#" + channel(ca.r, cb.r) + channel(ca.g, cb.g) + channel(ca.b, cb.b);
+  }
+
+  function isDarkTheme() {
+    var mode = state.settings.theme;
+    if (mode === "dark") return true;
+    if (mode === "light") return false;
+    return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  }
+
+  function applyAccent(hex) {
+    var root = document.documentElement;
+    var dark = isDarkTheme();
+    root.style.setProperty("--accent", hex);
+    root.style.setProperty("--accent-2", mixHex(hex, "#ffffff", 0.18));
+    root.style.setProperty("--accent-weak", mixHex(hex, dark ? "#101a2b" : "#ffffff", dark ? 0.78 : 0.88));
+  }
+
   function esc(text) {
     return String(text == null ? "" : text).replace(/[&<>"']/g, function (ch) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
@@ -133,6 +178,9 @@
     s.topMaxLines = clamp(Math.round(Number(s.topMaxLines) || 3), 1, 4);
     s.topTimeSize = clamp(Math.round(Number(s.topTimeSize) || 24), 16, 48);
     s.topButtonSize = clamp(Math.round(Number(s.topButtonSize) || 34), 28, 52);
+    s.accentColor = normalizeHex(s.accentColor, "#2f6bdf");
+    s.overlayBgColor = normalizeHex(s.overlayBgColor, "#1b2430");
+    s.overlayOpacity = clamp(Math.round(Number(s.overlayOpacity) || 82), 20, 100);
     if (["stacked", "inline"].indexOf(s.topLayout) < 0) s.topLayout = "stacked";
     s.timerNameSize = clamp(Math.round(Number(s.timerNameSize) || 16), 10, 28);
     s.timerDigitsSize = clamp(Math.round(Number(s.timerDigitsSize) || 56), 36, 88);
@@ -732,6 +780,7 @@
     var root = document.documentElement;
     if (s.theme === "system") delete root.dataset.theme;
     else root.dataset.theme = s.theme;
+    applyAccent(s.accentColor);
 
     root.style.setProperty("--top-name-size", s.topNameSize + "px");
     root.style.setProperty("--top-time-size", s.topTimeSize + "px");
@@ -886,6 +935,9 @@
         timeSize: state.settings.topTimeSize,
         buttonSize: state.settings.topButtonSize,
         showReset: state.settings.topShowReset,
+        accentColor: state.settings.accentColor,
+        overlayBgColor: state.settings.overlayBgColor,
+        overlayOpacity: state.settings.overlayOpacity,
       });
     }
     if (!force && payload === lastNativePayload) return;
@@ -1752,6 +1804,12 @@
       el.overlayPermissionSub.textContent = "仅 APK 支持；PWA 使用通知栏";
     }
 
+    el.accentColor.value = s.accentColor;
+    el.accentColorHex.textContent = s.accentColor.toUpperCase();
+    el.overlayBgColor.value = s.overlayBgColor;
+    el.overlayBgColorHex.textContent = s.overlayBgColor.toUpperCase();
+    setRange(el.overlayOpacityRange, el.overlayOpacityOut, s.overlayOpacity, "%");
+
     applyAppearance(true);
     syncNativeTimer(true);
   }
@@ -1865,6 +1923,12 @@
     el.overlayToggle = $("#overlayToggle");
     el.overlayPermissionRow = $("#overlayPermissionRow");
     el.overlayPermissionSub = $("#overlayPermissionSub");
+    el.accentColor = $("#accentColor");
+    el.accentColorHex = $("#accentColorHex");
+    el.overlayBgColor = $("#overlayBgColor");
+    el.overlayBgColorHex = $("#overlayBgColorHex");
+    el.overlayOpacityRange = $("#overlayOpacityRange");
+    el.overlayOpacityOut = $("#overlayOpacityOut");
     el.clearDoneRow = $("#clearDoneRow");
     el.clearAllRow = $("#clearAllRow");
     el.installRow = $("#installRow");
@@ -1913,6 +1977,22 @@
       save();
       applySettingsUI();
     });
+  }
+
+  function bindColor(input, output, key, fallback, affectsAppearance) {
+    if (!input) return;
+    function update() {
+      var value = normalizeHex(input.value, fallback);
+      state.settings[key] = value;
+      input.value = value;
+      if (output) output.textContent = value.toUpperCase();
+      if (affectsAppearance) applyAppearance(false);
+      save();
+      syncNativeTimer(true);
+      haptic(4);
+    }
+    input.addEventListener("input", update);
+    input.addEventListener("change", update);
   }
 
   function bindSwitch(input, key, after) {
@@ -2122,6 +2202,10 @@
     bindRange(el.topMinRange, el.topMinOut, "topMinSize", "px", 7, 20);
     bindRange(el.topTimeRange, el.topTimeOut, "topTimeSize", "px", 16, 48);
     bindRange(el.topButtonRange, el.topButtonOut, "topButtonSize", "px", 28, 52);
+    bindRange(el.overlayOpacityRange, el.overlayOpacityOut, "overlayOpacity", "%", 20, 100);
+
+    bindColor(el.accentColor, el.accentColorHex, "accentColor", "#2f6bdf", true);
+    bindColor(el.overlayBgColor, el.overlayBgColorHex, "overlayBgColor", "#1b2430", false);
     bindRange(el.timerNameRange, el.timerNameOut, "timerNameSize", "px", 10, 28);
     bindRange(el.timerDigitsRange, el.timerDigitsOut, "timerDigitsSize", "px", 36, 88);
     bindRange(el.alarmNameRange, el.alarmNameOut, "alarmNameSize", "px", 12, 30);

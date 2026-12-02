@@ -761,6 +761,44 @@ h1, h2, p { margin: 0; }
 }
 .segmented.three { grid-template-columns: repeat(3, 1fr); }
 .segmented.two { grid-template-columns: repeat(2, 1fr); }
+
+.color-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 2px 0;
+}
+.color-label {
+  flex: 1;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+.color-input {
+  width: 46px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.color-input::-webkit-color-swatch-wrapper { padding: 3px; }
+.color-input::-webkit-color-swatch { border: none; border-radius: 6px; }
+.color-hex {
+  min-width: 72px;
+  text-align: right;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+.group-hint {
+  padding: 2px 0 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
 .segmented button {
   height: 34px;
   border: 0;

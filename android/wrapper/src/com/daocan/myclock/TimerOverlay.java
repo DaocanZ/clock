@@ -1,7 +1,10 @@
 package com.daocan.myclock;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.graphics.PixelFormat;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.SystemClock;
 import android.provider.Settings;
@@ -44,6 +47,9 @@ final class TimerOverlay {
     private int lastTimeSize = -1;
     private int lastButtonSize = -1;
     private boolean lastShowReset = true;
+    private String lastAccent = "";
+    private String lastBg = "";
+    private int lastOpacity = -1;
 
     TimerOverlay(Context context, Listener listener) {
         this.context = context;
@@ -118,6 +124,12 @@ final class TimerOverlay {
             lastRunning = false;
             lastEndAt = 0L;
             lastRemaining = -1L;
+            lastNameSize = -1;
+            lastTimeSize = -1;
+            lastButtonSize = -1;
+            lastAccent = "";
+            lastBg = "";
+            lastOpacity = -1;
         } catch (Exception e) {
             visible = false;
             root = null;
@@ -133,7 +145,10 @@ final class TimerOverlay {
             int nameSize,
             int timeSize,
             int buttonSize,
-            boolean showReset) {
+            boolean showReset,
+            String accentColor,
+            String overlayBgColor,
+            int overlayOpacity) {
         if (!visible || root == null) return;
         long compareRemaining = running ? 0L : remainingMs;
         if (name.equals(lastName)
@@ -143,7 +158,10 @@ final class TimerOverlay {
                 && nameSize == lastNameSize
                 && timeSize == lastTimeSize
                 && buttonSize == lastButtonSize
-                && showReset == lastShowReset) {
+                && showReset == lastShowReset
+                && accentColor.equals(lastAccent)
+                && overlayBgColor.equals(lastBg)
+                && overlayOpacity == lastOpacity) {
             return;
         }
         lastName = name;
@@ -154,6 +172,9 @@ final class TimerOverlay {
         lastTimeSize = timeSize;
         lastButtonSize = buttonSize;
         lastShowReset = showReset;
+        lastAccent = accentColor;
+        lastBg = overlayBgColor;
+        lastOpacity = overlayOpacity;
 
         nameView.setText(name);
         nameView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, Math.max(9, nameSize));
@@ -171,6 +192,7 @@ final class TimerOverlay {
         resetButton.setLayoutParams(resetParams);
         resetButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, buttonText);
         resetButton.setVisibility(showReset ? View.VISIBLE : View.GONE);
+        applyColors(accentColor, overlayBgColor, overlayOpacity);
 
         if (running) {
             pausedTime.setVisibility(View.GONE);
@@ -188,6 +210,50 @@ final class TimerOverlay {
             pausedTime.setText(formatMs(remainingMs));
             pauseButton.setText("继续");
         }
+    }
+
+    private void applyColors(String accentHex, String bgHex, int opacity) {
+        int accent = parseColor(accentHex, 0xFF2F6BDF);
+        int bg = parseColor(bgHex, 0xFF1B2430);
+        int alpha = Math.round(clamp(opacity, 20, 100) / 100f * 255f);
+
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(Color.argb(alpha, Color.red(bg), Color.green(bg), Color.blue(bg)));
+        shape.setCornerRadius(dp(14));
+        root.setBackground(shape);
+
+        boolean lightBg = luminance(bg) > 0.62f && opacity >= 55;
+        int textColor = lightBg ? 0xFF111827 : 0xFFFFFFFF;
+        nameView.setTextColor(textColor);
+        resetButton.setTextColor(textColor);
+        resetButton.setBackgroundTintList(
+                ColorStateList.valueOf(lightBg ? 0x22000000 : 0x33FFFFFF));
+        chrono.setTextColor(accent);
+        pausedTime.setTextColor(accent);
+        pauseButton.setTextColor(luminance(accent) > 0.66f ? 0xFF111827 : 0xFFFFFFFF);
+        pauseButton.setBackgroundTintList(ColorStateList.valueOf(accent));
+
+        float shadowRadius = lightBg ? 0f : 1.5f;
+        nameView.setShadowLayer(shadowRadius, 0, 1, 0x77000000);
+        chrono.setShadowLayer(shadowRadius, 0, 1, 0x77000000);
+        pausedTime.setShadowLayer(shadowRadius, 0, 1, 0x77000000);
+    }
+
+    private static int parseColor(String value, int fallback) {
+        try {
+            return Color.parseColor(value);
+        } catch (Exception e) {
+            return fallback;
+        }
+    }
+
+    private static float luminance(int color) {
+        return (0.299f * Color.red(color) + 0.587f * Color.green(color)
+                + 0.114f * Color.blue(color)) / 255f;
+    }
+
+    private static int clamp(int value, int min, int max) {
+        return Math.min(max, Math.max(min, value));
     }
 
     private int dp(int value) {

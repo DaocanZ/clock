@@ -26,6 +26,9 @@ final class TimerStore {
     private static final String KEY_TIME_SIZE = "time_size";
     private static final String KEY_BTN_SIZE = "btn_size";
     private static final String KEY_SHOW_RESET = "show_reset";
+    private static final String KEY_ACCENT = "accent_color";
+    private static final String KEY_OVERLAY_BG = "overlay_bg";
+    private static final String KEY_OVERLAY_OPACITY = "overlay_opacity";
     private static final String KEY_CANCELLED = "cancelled_id";
     private static final String KEY_PENDING_ID = "pending_id";
     private static final String KEY_PENDING_NAME = "pending_name";
@@ -55,6 +58,9 @@ final class TimerStore {
             state.put("timeSize", p.getInt(KEY_TIME_SIZE, 24));
             state.put("buttonSize", p.getInt(KEY_BTN_SIZE, 34));
             state.put("showReset", p.getBoolean(KEY_SHOW_RESET, true));
+            state.put("accentColor", p.getString(KEY_ACCENT, "#2f6bdf"));
+            state.put("overlayBgColor", p.getString(KEY_OVERLAY_BG, "#1b2430"));
+            state.put("overlayOpacity", p.getInt(KEY_OVERLAY_OPACITY, 82));
             state.put("cancelledId", p.getString(KEY_CANCELLED, ""));
         } catch (Exception e) {
             // JSONObject.put 不会失败，这里只是兜底
@@ -80,6 +86,9 @@ final class TimerStore {
                 .putInt(KEY_TIME_SIZE, state.optInt("timeSize", 24))
                 .putInt(KEY_BTN_SIZE, state.optInt("buttonSize", 34))
                 .putBoolean(KEY_SHOW_RESET, state.optBoolean("showReset", true))
+                .putString(KEY_ACCENT, state.optString("accentColor", "#2f6bdf"))
+                .putString(KEY_OVERLAY_BG, state.optString("overlayBgColor", "#1b2430"))
+                .putInt(KEY_OVERLAY_OPACITY, state.optInt("overlayOpacity", 82))
                 .putBoolean(KEY_RUNNING, state.optBoolean("running", false))
                 .apply();
     }
@@ -127,6 +136,9 @@ final class TimerStore {
                 .remove(KEY_TIME_SIZE)
                 .remove(KEY_BTN_SIZE)
                 .remove(KEY_SHOW_RESET)
+                .remove(KEY_ACCENT)
+                .remove(KEY_OVERLAY_BG)
+                .remove(KEY_OVERLAY_OPACITY)
                 .apply();
     }
 
