@@ -1333,7 +1333,7 @@
         icon("close") +
         "</button></div>" +
         '<div class="field"><label class="field-label" for="editName">任务名称</label>' +
-        '<input id="editName" maxlength="40" enterkeyhint="done"></div>' +
+        '<input id="editName" maxlength="120" enterkeyhint="done"></div>' +
         '<div class="field-row"><span class="field-label">每轮倒计时</span>' +
         '<div class="stepper"><button type="button" data-dur="-60" aria-label="减少一分钟">−</button>' +
         '<output id="editDur"></output>' +

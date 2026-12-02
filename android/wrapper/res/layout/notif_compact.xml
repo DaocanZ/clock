@@ -5,10 +5,10 @@
     android:background="@drawable/notif_bg"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="12dp"
-    android:paddingTop="8dp"
-    android:paddingEnd="12dp"
-    android:paddingBottom="8dp">
+    android:paddingStart="10dp"
+    android:paddingTop="6dp"
+    android:paddingEnd="10dp"
+    android:paddingBottom="6dp">
 
     <LinearLayout
         android:layout_width="wrap_content"
@@ -22,7 +22,7 @@
             android:layout_height="wrap_content"
             android:fontFamily="monospace"
             android:textColor="#FFFFFFFF"
-            android:textSize="17sp"
+            android:textSize="16sp"
             android:textStyle="bold" />
 
         <TextView
@@ -31,7 +31,7 @@
             android:layout_height="wrap_content"
             android:fontFamily="monospace"
             android:textColor="#FFFFFFFF"
-            android:textSize="17sp"
+            android:textSize="16sp"
             android:textStyle="bold"
             android:visibility="gone" />
     </LinearLayout>
@@ -40,9 +40,9 @@
         android:id="@+id/compact_task"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="10dp"
+        android:layout_marginStart="8dp"
         android:layout_weight="1"
-        android:lineSpacingExtra="1dp"
+        android:lineSpacingExtra="0.5dp"
         android:textColor="#F2FFFFFF"
-        android:textSize="9.5sp" />
+        android:textSize="7sp" />
 </LinearLayout>

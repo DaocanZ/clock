@@ -4,24 +4,24 @@
     android:layout_height="wrap_content"
     android:background="@drawable/notif_bg"
     android:orientation="vertical"
-    android:paddingStart="14dp"
-    android:paddingTop="8dp"
-    android:paddingEnd="14dp"
-    android:paddingBottom="10dp">
+    android:paddingStart="12dp"
+    android:paddingTop="6dp"
+    android:paddingEnd="12dp"
+    android:paddingBottom="8dp">
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="倒计时结束，请完成任务"
         android:textColor="#B3FFFFFF"
-        android:textSize="10.5sp" />
+        android:textSize="10sp" />
 
     <TextView
         android:id="@+id/alarm_task"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="2dp"
-        android:lineSpacingExtra="1dp"
+        android:lineSpacingExtra="0.5dp"
         android:textColor="#FFFFFFFF"
-        android:textSize="12sp" />
+        android:textSize="8.5sp" />
 </LinearLayout>

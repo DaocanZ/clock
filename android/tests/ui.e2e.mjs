@@ -723,6 +723,140 @@ async function main() {
     await evalJs(`__clock.dismissAlarm()`);
     await sleep(350);
 
+    console.log("\n— 80 字极限任务名 —");
+    await navigate(base + "/web/index.html?demo=1");
+    const name80 = ("这是一个需要完整显示的任务名称".repeat(8)).slice(0, 80);
+    check("任务名输入上限 ≥ 80 字", (await evalJs(`document.querySelector('#addInput').maxLength`)) >= 80);
+    await evalJs(`__clock.addTask(${JSON.stringify(name80)})`);
+    await sleep(300);
+    check("80 字任务名完整保存", (await evalJs(`__clock.state.tasks[0].name.length`)) === 80);
+    await evalJs(`(() => {
+      __clock.state.tasks.forEach((t) => {
+        if (t.running) __clock.engine.pauseTask(t, Date.now());
+      });
+      const task = __clock.state.tasks[0];
+      __clock.engine.startTask(task, Date.now());
+      __clock.selectTask(task.id);
+      document.querySelector('.tab[data-view="timer"]').click();
+    })()`);
+    await sleep(2300);
+    const fit80 = await evalJs(`(() => {
+      const bar = document.querySelector('#barName');
+      const full = document.querySelector('#timerTaskFull');
+      const chip = document.querySelector('#taskChips .chip.active .chip-name');
+      const barStyle = getComputedStyle(bar);
+      const fullStyle = getComputedStyle(full);
+      const chipStyle = getComputedStyle(chip);
+      return {
+        barText: bar.textContent,
+        barFont: parseFloat(barStyle.fontSize),
+        barScrollW: bar.scrollWidth,
+        barClientW: bar.clientWidth,
+        barScrollH: bar.scrollHeight,
+        barClientH: bar.clientHeight,
+        barOverflow: barStyle.textOverflow,
+        topbarH: document.querySelector('.topbar').getBoundingClientRect().height,
+        timerText: full.textContent,
+        timerFont: parseFloat(fullStyle.fontSize),
+        timerScrollW: full.scrollWidth,
+        timerClientW: full.clientWidth,
+        timerScrollH: full.scrollHeight,
+        timerClientH: full.clientHeight,
+        chipText: chip.textContent,
+        chipScrollW: chip.scrollWidth,
+        chipClientW: chip.clientWidth,
+        chipOverflow: chipStyle.textOverflow,
+      };
+    })()`);
+    check("80 字任务名顶部条完整显示", fit80.barText === name80);
+    check("80 字任务名顶部条无横/纵裁切", fit80.barScrollW <= fit80.barClientW + 1 && fit80.barScrollH <= fit80.barClientH + 1);
+    check("80 字任务名顶部条不省略", fit80.barOverflow !== "ellipsis", fit80.barOverflow);
+    check("80 字任务名字号仍可读", fit80.barFont >= 9.5, `${fit80.barFont}px`);
+    check("80 字任务名顶部条高度可控", fit80.topbarH <= 220, `${fit80.topbarH.toFixed(1)}px`);
+    check("80 字任务名计时页完整显示", fit80.timerText === name80);
+    check(
+      "80 字任务名计时页无裁切",
+      fit80.timerScrollW <= fit80.timerClientW + 1 && fit80.timerScrollH <= fit80.timerClientH + 1
+    );
+    check("80 字任务名胶囊完整显示", fit80.chipText === name80 && fit80.chipScrollW <= fit80.chipClientW + 1);
+    await shot("12-name-80.png");
+
+    await evalJs(`__clock.openTaskSheet(__clock.state.tasks[0].id)`);
+    await sleep(350);
+    check("详情改名输入上限 ≥ 80 字", (await evalJs(`document.querySelector('#editName').maxLength`)) >= 80);
+    await evalJs(`document.querySelector('[data-close]').click()`);
+    await sleep(300);
+
+    await evalJs(`__clock.previewAlarm(${JSON.stringify(name80)})`);
+    await sleep(700);
+    const alarm80 = await evalJs(`(() => {
+      const node = document.querySelector('#alarmTask');
+      const style = getComputedStyle(node);
+      return {
+        text: node.textContent,
+        font: parseFloat(style.fontSize),
+        scrollW: node.scrollWidth,
+        clientW: node.clientWidth,
+        scrollH: node.scrollHeight,
+        clientH: node.clientHeight,
+        overflow: style.textOverflow,
+      };
+    })()`);
+    check("80 字任务名闹钟完整显示", alarm80.text === name80 && alarm80.overflow !== "ellipsis");
+    check(
+      "80 字任务名闹钟无裁切",
+      alarm80.scrollW <= alarm80.clientW + 1 && alarm80.scrollH <= alarm80.clientH + 1
+    );
+    check("80 字任务名闹钟字号可读", alarm80.font >= 11 && alarm80.font <= 19, `${alarm80.font}px`);
+    await shot("13-name-80-alarm.png");
+    await evalJs(`__clock.dismissAlarm()`);
+    await sleep(350);
+
+    await cdp.send("Emulation.setDeviceMetricsOverride", {
+      width: 320,
+      height: 800,
+      deviceScaleFactor: 2,
+      mobile: true,
+      screenWidth: 320,
+      screenHeight: 800,
+    });
+    await sleep(700);
+    const tiny80 = await evalJs(`(() => {
+      const bar = document.querySelector('#barName');
+      const chip = document.querySelector('#taskChips .chip.active .chip-name');
+      const style = getComputedStyle(bar);
+      return {
+        text: bar.textContent,
+        scrollW: bar.scrollWidth,
+        clientW: bar.clientWidth,
+        scrollH: bar.scrollHeight,
+        clientH: bar.clientHeight,
+        font: parseFloat(style.fontSize),
+        topbarH: document.querySelector('.topbar').getBoundingClientRect().height,
+        chipText: chip.textContent,
+        chipScrollW: chip.scrollWidth,
+        chipClientW: chip.clientWidth,
+      };
+    })()`);
+    check("320px 80 字任务名完整显示", tiny80.text === name80 && tiny80.scrollW <= tiny80.clientW + 1);
+    check(
+      "320px 80 字任务名无纵向裁切",
+      tiny80.scrollH <= tiny80.clientH + 1 && tiny80.topbarH <= 240,
+      `${tiny80.topbarH.toFixed(1)}px`
+    );
+    check("320px 80 字任务名字号可读", tiny80.font >= 9.5, `${tiny80.font}px`);
+    check("320px 80 字任务胶囊完整显示", tiny80.chipText === name80 && tiny80.chipScrollW <= tiny80.chipClientW + 1);
+    await shot("14-name-80-320.png");
+    await cdp.send("Emulation.setDeviceMetricsOverride", {
+      width: VIEWPORT.width,
+      height: VIEWPORT.height,
+      deviceScaleFactor: VIEWPORT.dpr,
+      mobile: true,
+      screenWidth: VIEWPORT.width,
+      screenHeight: VIEWPORT.height,
+    });
+    await sleep(500);
+
     console.log("\n— 原生后台倒计时桥（模拟 AndroidBridge） —");
     await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
       source: `
