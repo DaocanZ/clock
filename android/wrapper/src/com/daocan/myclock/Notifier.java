@@ -10,17 +10,21 @@ import android.media.AudioAttributes;
 import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
-import android.os.SystemClock;
-import android.view.View;
-import android.widget.RemoteViews;
 
-/** 通知构建：前台倒计时通知、暂停通知、到点闹钟通知。 */
+/**
+ * 通知构建：前台倒计时通知、暂停通知、到点闹钟通知。
+ *
+ * 全部使用系统标准通知模板 + 标准 action，不使用 setCustomContentView。
+ * 自定义 RemoteViews 里只要有一个控件不在白名单（例如 Space），SystemUI 在
+ * inflate 时就会抛异常 —— 现象是按钮不显示、点一下就闪退。
+ * 标准模板 + 标准 action 是音乐/计时类 App 的通用做法，各家 ROM 都稳。
+ */
 final class Notifier {
     static final int TIMER_NOTIFICATION_ID = 1001;
     static final int ALARM_NOTIFICATION_ID = 1002;
 
-    private static final String CH_RUNNING = "timer_running_v2";
-    private static final String CH_PAUSED = "timer_paused_v2";
+    private static final String CH_RUNNING = "timer_running_v4";
+    private static final String CH_PAUSED = "timer_paused_v4";
     private static final String CH_ALARM_SOUND = "alarm_sound";
     private static final String CH_ALARM_VIBRATE = "alarm_vibrate";
     private static final String CH_ALARM_BOTH = "alarm_both";
@@ -33,9 +37,9 @@ final class Notifier {
         NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null) return;
 
-        // 用 _v2 新 id：渠道一旦创建，重要级别就改不了了（旧渠道是 LOW，
-        // 在部分 ROM 上会被折叠进“更多通知”，动作按钮也不渲染）
-        NotificationChannel running = new NotificationChannel(CH_RUNNING, "倒计时进行中", NotificationManager.IMPORTANCE_DEFAULT);
+        // 渠道创建后重要级别不可改，所以换新 id（保持 DEFAULT + 无声，不打扰）
+        NotificationChannel running = new NotificationChannel(
+                CH_RUNNING, "倒计时进行中", NotificationManager.IMPORTANCE_DEFAULT);
         running.setDescription("常驻显示当前倒计时");
         running.setShowBadge(false);
         running.setSound(null, null);
@@ -43,11 +47,13 @@ final class Notifier {
         running.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         manager.createNotificationChannel(running);
 
-        NotificationChannel paused = new NotificationChannel(CH_PAUSED, "倒计时已暂停", NotificationManager.IMPORTANCE_DEFAULT);
+        NotificationChannel paused = new NotificationChannel(
+                CH_PAUSED, "倒计时已暂停", NotificationManager.IMPORTANCE_DEFAULT);
         paused.setDescription("暂停中的倒计时");
         paused.setShowBadge(false);
         paused.setSound(null, null);
         paused.enableVibration(false);
+        paused.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         manager.createNotificationChannel(paused);
 
         Uri alarmSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
@@ -63,12 +69,18 @@ final class Notifier {
         createAlarmChannel(manager, CH_ALARM_BOTH, "倒计时结束（铃声+震动）", alarmSound, alarmAttributes, true, vibration);
         createAlarmChannel(manager, CH_ALARM_SILENT, "倒计时结束（静音）", null, null, false, null);
 
-        // 旧渠道清掉，免得系统设置里留两条名字一样却不再使用的
-        try {
-            manager.deleteNotificationChannel("timer_running");
-            manager.deleteNotificationChannel("timer_paused");
-        } catch (Exception e) {
-            // ignore
+        // 旧渠道清掉，免得系统设置里留一堆名字一样却不再使用的
+        String[] legacy = {
+            "timer_running", "timer_paused",
+            "timer_running_v2", "timer_paused_v2",
+            "timer_running_v3", "timer_paused_v3",
+        };
+        for (String id : legacy) {
+            try {
+                manager.deleteNotificationChannel(id);
+            } catch (Exception e) {
+                // ignore
+            }
         }
     }
 
@@ -105,6 +117,10 @@ final class Notifier {
         return android.R.drawable.ic_lock_idle_alarm;
     }
 
+    private static Notification.Action iconAction(int icon, CharSequence title, PendingIntent intent) {
+        return new Notification.Action.Builder(icon, title, intent).build();
+    }
+
     private static PendingIntent openApp(Context context, boolean alarm) {
         Intent intent = new Intent(context, MainActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -131,70 +147,6 @@ final class Notifier {
         return PendingIntent.getBroadcast(context, requestCode, intent, flags);
     }
 
-    /**
-     * RemoteViews 里的 Chronometer 用的是 elapsedRealtime 基准，不能直接塞 epoch 时间戳，
-     * 否则会显示成“498619:48:16”这种天文数字。
-     */
-    private static long chronoBase(long endAt) {
-        long remaining = Math.max(0L, endAt - System.currentTimeMillis());
-        return SystemClock.elapsedRealtime() + remaining;
-    }
-
-    /** 按钮画在布局里（部分 ROM 折叠通知不渲染系统 action），这里统一绑定点击。 */
-    private static void bindButtons(RemoteViews views, Context context, boolean running) {
-        views.setTextViewText(R.id.notif_pause, running ? "暂停" : "继续");
-        views.setOnClickPendingIntent(
-                R.id.notif_pause,
-                serviceAction(context, running ? CountdownService.ACTION_PAUSE : CountdownService.ACTION_RESUME,
-                        running ? 31 : 33));
-        views.setOnClickPendingIntent(
-                R.id.notif_overlay,
-                serviceAction(context, CountdownService.ACTION_SHOW_OVERLAY, 36));
-        views.setOnClickPendingIntent(
-                R.id.notif_cancel,
-                broadcastAction(context, TimerAlarmReceiver.ACTION_CANCEL_TIMER, 32));
-        views.setOnClickPendingIntent(R.id.notif_open, openApp(context, false));
-    }
-
-    /** 折叠态自定义布局：时间在左，任务名在右多行显示，不省略。 */
-    private static RemoteViews compactTaskView(
-            Context context, String name, long endAt, long remainingMs, boolean running) {
-        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.notif_compact);
-        views.setTextViewText(R.id.compact_task, name);
-        if (running) {
-            views.setViewVisibility(R.id.compact_chrono, View.VISIBLE);
-            views.setViewVisibility(R.id.compact_paused_time, View.GONE);
-            views.setChronometer(R.id.compact_chrono, chronoBase(endAt), null, true);
-            views.setChronometerCountDown(R.id.compact_chrono, true);
-        } else {
-            views.setViewVisibility(R.id.compact_chrono, View.GONE);
-            views.setViewVisibility(R.id.compact_paused_time, View.VISIBLE);
-            views.setTextViewText(R.id.compact_paused_time, formatMs(remainingMs));
-        }
-        bindButtons(views, context, running);
-        return views;
-    }
-
-    /** 展开态自定义布局：任务名多行完整显示，不省略。 */
-    private static RemoteViews bigTaskView(
-            Context context, String name, long endAt, long remainingMs, boolean running) {
-        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.notif_timer);
-        views.setTextViewText(R.id.notif_task, name);
-        views.setTextViewText(R.id.notif_label, running ? "倒计时" : "已暂停");
-        if (running) {
-            views.setViewVisibility(R.id.notif_chrono, View.VISIBLE);
-            views.setViewVisibility(R.id.notif_paused_time, View.GONE);
-            views.setChronometer(R.id.notif_chrono, chronoBase(endAt), null, true);
-            views.setChronometerCountDown(R.id.notif_chrono, true);
-        } else {
-            views.setViewVisibility(R.id.notif_chrono, View.GONE);
-            views.setViewVisibility(R.id.notif_paused_time, View.VISIBLE);
-            views.setTextViewText(R.id.notif_paused_time, formatMs(remainingMs));
-        }
-        bindButtons(views, context, running);
-        return views;
-    }
-
     static Notification runningNotification(Context context, String name, long endAt) {
         Notification.Builder builder = builder(context, CH_RUNNING)
                 .setContentTitle(name)
@@ -210,16 +162,23 @@ final class Notifier {
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setContentIntent(openApp(context, false))
                 .setStyle(new Notification.BigTextStyle().bigText(name))
-                .setCustomContentView(compactTaskView(context, name, endAt, 0L, true))
-                .setCustomBigContentView(bigTaskView(context, name, endAt, 0L, true));
+                .addAction(iconAction(android.R.drawable.ic_media_pause, "暂停",
+                        serviceAction(context, CountdownService.ACTION_PAUSE, 31)))
+                .addAction(iconAction(android.R.drawable.ic_menu_view, "悬浮条",
+                        serviceAction(context, CountdownService.ACTION_SHOW_OVERLAY, 36)))
+                .addAction(iconAction(android.R.drawable.ic_menu_close_clear_cancel, "取消",
+                        broadcastAction(context, TimerAlarmReceiver.ACTION_CANCEL_TIMER, 32)));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             builder.setChronometerCountDown(true);
+        }
+        if (Build.VERSION.SDK_INT >= 31) {
+            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         }
         return builder.build();
     }
 
     static Notification pausedNotification(Context context, String name, long remainingMs) {
-        return builder(context, CH_PAUSED)
+        Notification.Builder builder = builder(context, CH_PAUSED)
                 .setContentTitle(name)
                 .setContentText("已暂停 · " + formatMs(remainingMs))
                 .setSmallIcon(smallIcon())
@@ -231,9 +190,13 @@ final class Notifier {
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setContentIntent(openApp(context, false))
                 .setStyle(new Notification.BigTextStyle().bigText(name + "\n已暂停 · " + formatMs(remainingMs)))
-                .setCustomContentView(compactTaskView(context, name, 0L, remainingMs, false))
-                .setCustomBigContentView(bigTaskView(context, name, 0L, remainingMs, false))
-                .build();
+                .addAction(iconAction(android.R.drawable.ic_media_play, "继续",
+                        serviceAction(context, CountdownService.ACTION_RESUME, 33)))
+                .addAction(iconAction(android.R.drawable.ic_menu_view, "悬浮条",
+                        serviceAction(context, CountdownService.ACTION_SHOW_OVERLAY, 37)))
+                .addAction(iconAction(android.R.drawable.ic_menu_close_clear_cancel, "取消",
+                        broadcastAction(context, TimerAlarmReceiver.ACTION_CANCEL_TIMER, 34)));
+        return builder.build();
     }
 
     static Notification buildAlarm(Context context, String name, String mode, int ringDuration) {
@@ -246,13 +209,6 @@ final class Notifier {
         else channel = CH_ALARM_BOTH;
 
         PendingIntent fullScreen = openApp(context, true);
-        RemoteViews compactAlarm = new RemoteViews(context.getPackageName(), R.layout.notif_alarm);
-        compactAlarm.setTextViewText(R.id.alarm_task, name);
-        // 停止/打开也画在布局里，避免部分 ROM 不渲染系统 action
-        compactAlarm.setOnClickPendingIntent(
-                R.id.alarm_stop,
-                broadcastAction(context, TimerAlarmReceiver.ACTION_STOP_ALARM, 35));
-        compactAlarm.setOnClickPendingIntent(R.id.alarm_open, fullScreen);
         Notification.Builder builder = builder(context, channel)
                 .setContentTitle("⏰ 时间到！")
                 .setContentText(name)
@@ -266,8 +222,9 @@ final class Notifier {
                 .setShowWhen(true)
                 .setContentIntent(fullScreen)
                 .setFullScreenIntent(fullScreen, true)
-                .setCustomContentView(compactAlarm)
-                .setStyle(new Notification.BigTextStyle().bigText("倒计时结束，请完成任务：\n" + name));
+                .setStyle(new Notification.BigTextStyle().bigText("倒计时结束，请完成任务：\n" + name))
+                .addAction(iconAction(android.R.drawable.ic_menu_close_clear_cancel, "停止",
+                        broadcastAction(context, TimerAlarmReceiver.ACTION_STOP_ALARM, 35)));
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             Uri sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
