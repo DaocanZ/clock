@@ -179,6 +179,7 @@ final class Notifier {
                 .setCustomContentView(compactTaskView(context, name, endAt, 0L, true))
                 .setCustomBigContentView(bigTaskView(context, name, endAt, 0L, true))
                 .addAction(action(android.R.drawable.ic_media_pause, "暂停", serviceAction(context, CountdownService.ACTION_PAUSE, 31)))
+                .addAction(action(android.R.drawable.ic_menu_view, "悬浮条", serviceAction(context, CountdownService.ACTION_SHOW_OVERLAY, 36)))
                 .addAction(action(android.R.drawable.ic_menu_close_clear_cancel, "取消", broadcastAction(context, TimerAlarmReceiver.ACTION_CANCEL_TIMER, 32)));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             builder.setChronometerCountDown(true);
@@ -202,6 +203,7 @@ final class Notifier {
                 .setCustomContentView(compactTaskView(context, name, 0L, remainingMs, false))
                 .setCustomBigContentView(bigTaskView(context, name, 0L, remainingMs, false))
                 .addAction(action(android.R.drawable.ic_media_play, "继续", serviceAction(context, CountdownService.ACTION_RESUME, 33)))
+                .addAction(action(android.R.drawable.ic_menu_view, "悬浮条", serviceAction(context, CountdownService.ACTION_SHOW_OVERLAY, 37)))
                 .addAction(action(android.R.drawable.ic_menu_close_clear_cancel, "取消", broadcastAction(context, TimerAlarmReceiver.ACTION_CANCEL_TIMER, 34)))
                 .build();
     }

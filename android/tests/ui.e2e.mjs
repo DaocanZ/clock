@@ -887,6 +887,100 @@ async function main() {
     await evalJs(`__clock.dismissAlarm()`);
     await sleep(350);
 
+    console.log("\n— 200 字任务名 —");
+    check("任务名输入上限 ≥ 200 字", (await evalJs(`document.querySelector('#addInput').maxLength`)) >= 200);
+    const name200 = ("这是一个需要完整显示的任务名称".repeat(20)).slice(0, 200);
+    // 直接把刚建的 80 字任务改名成 200 字，避免影响后续窄屏用例的列表顺序
+    await evalJs(`(() => {
+      const task = __clock.state.tasks[0];
+      task.name = ${JSON.stringify(name200)};
+      __clock.selectTask(task.id);
+      __clock.refit();
+    })()`);
+    await sleep(300);
+    check("200 字任务名完整保存", (await evalJs(`__clock.state.tasks[0].name.length`)) === 200);
+    // 200 字需要更宽的名字区域：把顶部条行数调到 6 行再验
+    await evalJs(`document.querySelector('#topLinesSeg button[data-lines="6"]').click()`);
+    await sleep(300);
+    await evalJs(`(() => {
+      __clock.state.tasks.forEach((t) => {
+        if (t.running) __clock.engine.pauseTask(t, Date.now());
+      });
+      const task = __clock.state.tasks[0];
+      __clock.engine.startTask(task, Date.now());
+      __clock.selectTask(task.id);
+      document.querySelector('.tab[data-view="timer"]').click();
+    })()`);
+    await sleep(2300);
+    const fit200 = await evalJs(`(() => {
+      const bar = document.querySelector('#barName');
+      const full = document.querySelector('#timerTaskFull');
+      const barStyle = getComputedStyle(bar);
+      const fullStyle = getComputedStyle(full);
+      return {
+        barText: bar.textContent,
+        barFont: parseFloat(barStyle.fontSize),
+        barScrollW: bar.scrollWidth,
+        barClientW: bar.clientWidth,
+        topbarH: document.querySelector('.topbar').getBoundingClientRect().height,
+        timerText: full.textContent,
+        timerFont: parseFloat(fullStyle.fontSize),
+        timerScrollW: full.scrollWidth,
+        timerClientW: full.clientWidth,
+        overflow: barStyle.textOverflow,
+      };
+    })()`);
+    check("200 字任务名顶部条完整显示", fit200.barText === name200);
+    check(
+      "200 字任务名顶部条不横向溢出",
+      fit200.barScrollW <= fit200.barClientW + 1,
+      `${fit200.barScrollW}/${fit200.barClientW}`
+    );
+    check("200 字任务名顶部条不省略", fit200.overflow !== "ellipsis", fit200.overflow);
+    check("200 字任务名字号仍可读", fit200.barFont >= 9.5, `${fit200.barFont}px`);
+    check("200 字任务名顶部条高度可控", fit200.topbarH <= 300, `${fit200.topbarH.toFixed(1)}px`);
+    check("200 字任务名计时页完整显示", fit200.timerText === name200);
+    check(
+      "200 字任务名计时页不横向溢出",
+      fit200.timerScrollW <= fit200.timerClientW + 1,
+      `${fit200.timerScrollW}/${fit200.timerClientW}`
+    );
+    await shot("15-name-200.png");
+
+    await evalJs(`__clock.previewAlarm(${JSON.stringify(name200)})`);
+    await sleep(700);
+    const alarm200 = await evalJs(`(() => {
+      const node = document.querySelector('#alarmTask');
+      const style = getComputedStyle(node);
+      return {
+        text: node.textContent,
+        font: parseFloat(style.fontSize),
+        scrollW: node.scrollWidth,
+        clientW: node.clientWidth,
+        scrollH: node.scrollHeight,
+        clientH: node.clientHeight,
+        overflow: style.textOverflow,
+      };
+    })()`);
+    check("200 字任务名闹钟完整显示", alarm200.text === name200 && alarm200.overflow !== "ellipsis");
+    check(
+      "200 字任务名闹钟无裁切",
+      alarm200.scrollW <= alarm200.clientW + 1 && alarm200.scrollH <= alarm200.clientH + 1,
+      `${alarm200.scrollW}/${alarm200.clientW} · ${alarm200.scrollH}/${alarm200.clientH}`
+    );
+    check("200 字任务名闹钟字号可读", alarm200.font >= 10, `${alarm200.font}px`);
+    await shot("16-name-200-alarm.png");
+    await evalJs(`__clock.dismissAlarm()`);
+    await sleep(350);
+    // 复位：任务名改回 80 字，行数调回默认 3 行，供后面的窄屏用例使用
+    await evalJs(`(() => {
+      const task = __clock.state.tasks[0];
+      task.name = ${JSON.stringify(name80)};
+      __clock.refit();
+    })()`);
+    await evalJs(`document.querySelector('#topLinesSeg button[data-lines="3"]').click()`);
+    await sleep(300);
+
     await cdp.send("Emulation.setDeviceMetricsOverride", {
       width: 320,
       height: 800,

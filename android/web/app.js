@@ -175,7 +175,7 @@
     s.topNameSize = clamp(Math.round(Number(s.topNameSize) || 14), 9, 28);
     s.topMinSize = clamp(Math.round(Number(s.topMinSize) || 10), 7, 20);
     if (s.topMinSize > s.topNameSize) s.topMinSize = s.topNameSize;
-    s.topMaxLines = clamp(Math.round(Number(s.topMaxLines) || 3), 1, 4);
+    s.topMaxLines = clamp(Math.round(Number(s.topMaxLines) || 3), 1, 6);
     s.topTimeSize = clamp(Math.round(Number(s.topTimeSize) || 24), 16, 48);
     s.topButtonSize = clamp(Math.round(Number(s.topButtonSize) || 34), 28, 52);
     s.accentColor = normalizeHex(s.accentColor, "#2f6bdf");
@@ -898,7 +898,7 @@
     fitText(el.timerTaskFull, {
       base: s.timerNameSize,
       min: 9,
-      maxLines: 3,
+      maxLines: 5,
       lineHeight: 1.35,
     });
   }
@@ -907,8 +907,8 @@
     if (!el.alarmTask || !el.alarmTask.clientWidth) return;
     fitText(el.alarmTask, {
       base: state.settings.alarmNameSize,
-      min: 11,
-      maxLines: 5,
+      min: 10,
+      maxLines: 6,
       lineHeight: 1.35,
     });
   }
@@ -1494,7 +1494,7 @@
         icon("close") +
         "</button></div>" +
         '<div class="field"><label class="field-label" for="editName">任务名称</label>' +
-        '<input id="editName" maxlength="120" enterkeyhint="done"></div>' +
+        '<input id="editName" maxlength="200" enterkeyhint="done"></div>' +
         '<div class="field-row"><span class="field-label">每轮倒计时</span>' +
         '<div class="stepper"><button type="button" data-dur="-60" aria-label="减少一分钟">−</button>' +
         '<output id="editDur"></output>' +

@@ -24,6 +24,8 @@ public class CountdownService extends Service {
     public static final String ACTION_RESUME = "com.daocan.myclock.RESUME";
     public static final String ACTION_CANCEL = "com.daocan.myclock.CANCEL";
     public static final String ACTION_FINISHED = "com.daocan.myclock.FINISHED";
+    /** 通知栏“悬浮条”：把被“消去”的顶部悬浮条重新叫回来。 */
+    public static final String ACTION_SHOW_OVERLAY = "com.daocan.myclock.SHOW_OVERLAY";
 
     private Handler handler;
     private TimerOverlay overlay;
@@ -138,6 +140,17 @@ public class CountdownService extends Service {
             TimerRuntime.cancel(this);
             stopSelf();
             return START_NOT_STICKY;
+        }
+        if (ACTION_SHOW_OVERLAY.equals(action)) {
+            TimerStore.setOverlayDismissed(this, false);
+            JSONObject state = TimerStore.load(this);
+            if (state.optString("id", "").isEmpty()) {
+                // 没有正在计的倒计时：直接收工（同时避免“启动了前台服务却没 startForeground”）
+                stopSelf();
+                return START_NOT_STICKY;
+            }
+            applyState(state);
+            return START_STICKY;
         }
 
         restore();
