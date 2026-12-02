@@ -3,46 +3,118 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@drawable/notif_bg"
-    android:gravity="center_vertical"
-    android:orientation="horizontal"
+    android:orientation="vertical"
     android:paddingStart="10dp"
     android:paddingTop="6dp"
     android:paddingEnd="10dp"
     android:paddingBottom="6dp">
 
     <LinearLayout
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
-        android:orientation="vertical">
+        android:orientation="horizontal">
 
-        <Chronometer
-            android:id="@+id/compact_chrono"
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:fontFamily="monospace"
-            android:textColor="#FFFFFFFF"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="vertical">
+
+            <Chronometer
+                android:id="@+id/compact_chrono"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:textColor="#FFFFFFFF"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/compact_paused_time"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:textColor="#FFFFFFFF"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+        </LinearLayout>
 
         <TextView
-            android:id="@+id/compact_paused_time"
-            android:layout_width="wrap_content"
+            android:id="@+id/compact_task"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:fontFamily="monospace"
-            android:textColor="#FFFFFFFF"
-            android:textSize="16sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:lineSpacingExtra="0.5dp"
+            android:textColor="#F2FFFFFF"
+            android:textSize="7sp" />
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/compact_task"
-        android:layout_width="0dp"
+    <!-- 按钮必须画在自定义布局里：部分 ROM（HyperOS/MIUI 等）的折叠通知不渲染系统 action -->
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="8dp"
-        android:layout_weight="1"
-        android:lineSpacingExtra="0.5dp"
-        android:textColor="#F2FFFFFF"
-        android:textSize="7sp" />
+        android:layout_marginTop="4dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/notif_pause"
+            android:layout_width="wrap_content"
+            android:layout_height="20dp"
+            android:background="@drawable/notif_btn_bg"
+            android:gravity="center"
+            android:minWidth="52dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="暂停"
+            android:textColor="#FFFFFFFF"
+            android:textSize="10sp" />
+
+        <TextView
+            android:id="@+id/notif_overlay"
+            android:layout_width="wrap_content"
+            android:layout_height="20dp"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/notif_btn_bg"
+            android:gravity="center"
+            android:minWidth="52dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="悬浮条"
+            android:textColor="#FFFFFFFF"
+            android:textSize="10sp" />
+
+        <TextView
+            android:id="@+id/notif_cancel"
+            android:layout_width="wrap_content"
+            android:layout_height="20dp"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/notif_btn_bg"
+            android:gravity="center"
+            android:minWidth="52dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="取消"
+            android:textColor="#CCFFFFFF"
+            android:textSize="10sp" />
+
+        <Space
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/notif_open"
+            android:layout_width="wrap_content"
+            android:layout_height="20dp"
+            android:gravity="center"
+            android:paddingStart="8dp"
+            android:paddingEnd="2dp"
+            android:text="打开 ›"
+            android:textColor="#B3FFFFFF"
+            android:textSize="10sp" />
+    </LinearLayout>
 </LinearLayout>
