@@ -19,6 +19,16 @@
     topButtonSize: 34,
     topShowReset: true,
     overlayEnabled: true,
+    overlayNameSize: 14,
+    overlayTimeSize: 24,
+    overlayButtonSize: 34,
+    overlayMaxLines: 2,
+    overlayShowName: true,
+    overlayShowReset: true,
+    overlayShowDismiss: true,
+    overlayTopOffset: 0,
+    overlayWidth: "full",
+    overlayRadius: 14,
     accentColor: "#2f6bdf",
     overlayBgColor: "#1b2430",
     overlayOpacity: 82,
@@ -181,6 +191,13 @@
     s.accentColor = normalizeHex(s.accentColor, "#2f6bdf");
     s.overlayBgColor = normalizeHex(s.overlayBgColor, "#1b2430");
     s.overlayOpacity = clamp(Math.round(Number(s.overlayOpacity) || 82), 20, 100);
+    s.overlayNameSize = clamp(Math.round(Number(s.overlayNameSize) || 14), 8, 28);
+    s.overlayTimeSize = clamp(Math.round(Number(s.overlayTimeSize) || 24), 16, 48);
+    s.overlayButtonSize = clamp(Math.round(Number(s.overlayButtonSize) || 34), 24, 52);
+    s.overlayMaxLines = clamp(Math.round(Number(s.overlayMaxLines) || 2), 1, 3);
+    s.overlayTopOffset = clamp(Math.round(Number(s.overlayTopOffset) || 0), 0, 48);
+    s.overlayRadius = clamp(Math.round(Number(s.overlayRadius) || 0), 0, 26);
+    if (["full", "wrap"].indexOf(s.overlayWidth) < 0) s.overlayWidth = "full";
     if (["stacked", "inline"].indexOf(s.topLayout) < 0) s.topLayout = "stacked";
     s.timerNameSize = clamp(Math.round(Number(s.timerNameSize) || 16), 10, 28);
     s.timerDigitsSize = clamp(Math.round(Number(s.timerDigitsSize) || 56), 36, 88);
@@ -189,6 +206,9 @@
       "topAutoShrink",
       "topShowReset",
       "overlayEnabled",
+      "overlayShowName",
+      "overlayShowReset",
+      "overlayShowDismiss",
       "showSubtitle",
       "showProgress",
       "showRing",
@@ -983,10 +1003,16 @@
         ringDuration: state.settings.ringDuration,
         roundSeconds: active.roundSeconds,
         overlayEnabled: state.settings.overlayEnabled,
-        nameSize: state.settings.topNameSize,
-        timeSize: state.settings.topTimeSize,
-        buttonSize: state.settings.topButtonSize,
-        showReset: state.settings.topShowReset,
+        nameSize: state.settings.overlayNameSize,
+        timeSize: state.settings.overlayTimeSize,
+        buttonSize: state.settings.overlayButtonSize,
+        nameLines: state.settings.overlayMaxLines,
+        showName: state.settings.overlayShowName,
+        showReset: state.settings.overlayShowReset,
+        showDismiss: state.settings.overlayShowDismiss,
+        topOffset: state.settings.overlayTopOffset,
+        overlayWidth: state.settings.overlayWidth,
+        overlayRadius: state.settings.overlayRadius,
         accentColor: state.settings.accentColor,
         overlayBgColor: state.settings.overlayBgColor,
         overlayOpacity: state.settings.overlayOpacity,
@@ -1495,9 +1521,9 @@
         "</button></div>" +
         '<div class="field"><label class="field-label" for="editName">任务名称</label>' +
         '<input id="editName" maxlength="200" enterkeyhint="done"></div>' +
-        '<div class="field-row"><span class="field-label">每轮倒计时</span>' +
+        '<div class="field-row"><span class="field-label">每轮倒计时（分钟）</span>' +
         '<div class="stepper"><button type="button" data-dur="-60" aria-label="减少一分钟">−</button>' +
-        '<output id="editDur"></output>' +
+        '<input id="editDur" type="number" inputmode="decimal" min="1" max="999" step="1" aria-label="每轮倒计时分钟数">' +
         '<button type="button" data-dur="60" aria-label="增加一分钟">＋</button></div></div>' +
         '<div class="field-row"><span class="field-label">预计完成</span>' +
         '<div class="mini-input"><input id="editExpected" type="number" inputmode="numeric" min="0" max="600" step="5">' +
@@ -1515,8 +1541,30 @@
       function mount() {
         var nameInput = el.sheet.querySelector("#editName");
         var expectedInput = el.sheet.querySelector("#editExpected");
+        var durInput = el.sheet.querySelector("#editDur");
         nameInput.value = task.name;
         expectedInput.value = String(expectedMinutes);
+        durInput.value = minutesText(task.roundSeconds);
+
+        function commitDuration() {
+          var current = findTask(id);
+          if (!current) return;
+          var typed = Number(durInput.value);
+          var minutes = isFinite(typed) && typed > 0 ? typed : current.roundSeconds / 60;
+          minutes = Math.max(1, Math.min(999, minutes));
+          E.setRoundSeconds(current, Math.round(minutes * 60));
+          haptic(6);
+          save();
+          renderTasks();
+          renderChips();
+          updateAll();
+          updateSheetLive();
+        }
+
+        durInput.addEventListener("change", commitDuration);
+        durInput.addEventListener("keydown", function (event) {
+          if (event.key === "Enter") durInput.blur();
+        });
 
         nameInput.addEventListener("change", function () {
           var current = findTask(id);
@@ -1612,6 +1660,12 @@
     );
   }
 
+  /** 秒 -> 分钟文本框内容（整分钟不带小数点） */
+  function minutesText(seconds) {
+    var minutes = Math.round((Number(seconds) || 0) / 6) / 10;
+    return String(minutes);
+  }
+
   function sheetStateText(task) {
     if (task.completed) return "已完成";
     if (task.running) return "计时中";
@@ -1629,7 +1683,9 @@
     var stateLabel = el.sheet.querySelector("#editState");
     var toggle = el.sheet.querySelector('[data-act="toggle"]');
     if (!dur || !worked || !stateLabel || !toggle) return;
-    dur.textContent = E.formatMs(task.roundSeconds * 1000);
+    // 输入框有焦点时不要改写，避免把正在输入的内容顶掉
+    if (document.activeElement !== dur) dur.value = minutesText(task.roundSeconds);
+    dur.disabled = task.running;
     worked.textContent = E.formatMs(task.workedMs);
     stateLabel.textContent = sheetStateText(task);
     toggle.textContent = task.running ? "暂停" : "开始";
@@ -1865,6 +1921,16 @@
     el.overlayBgColor.value = s.overlayBgColor;
     el.overlayBgColorHex.textContent = s.overlayBgColor.toUpperCase();
     setRange(el.overlayOpacityRange, el.overlayOpacityOut, s.overlayOpacity, "%");
+    setRange(el.overlayNameRange, el.overlayNameOut, s.overlayNameSize, "px");
+    setRange(el.overlayTimeRange, el.overlayTimeOut, s.overlayTimeSize, "px");
+    setRange(el.overlayButtonRange, el.overlayButtonOut, s.overlayButtonSize, "px");
+    setRange(el.overlayOffsetRange, el.overlayOffsetOut, s.overlayTopOffset, "px");
+    setRange(el.overlayRadiusRange, el.overlayRadiusOut, s.overlayRadius, "px");
+    markSegmented(el.overlayLinesSeg, "oline", s.overlayMaxLines);
+    markSegmented(el.overlayWidthSeg, "owidth", s.overlayWidth);
+    if (el.overlayShowName) el.overlayShowName.checked = s.overlayShowName;
+    if (el.overlayShowReset) el.overlayShowReset.checked = s.overlayShowReset;
+    if (el.overlayShowDismiss) el.overlayShowDismiss.checked = s.overlayShowDismiss;
 
     applyAppearance(true);
     syncNativeTimer(true);
@@ -1985,6 +2051,21 @@
     el.overlayBgColorHex = $("#overlayBgColorHex");
     el.overlayOpacityRange = $("#overlayOpacityRange");
     el.overlayOpacityOut = $("#overlayOpacityOut");
+    el.overlayNameRange = $("#overlayNameRange");
+    el.overlayNameOut = $("#overlayNameOut");
+    el.overlayTimeRange = $("#overlayTimeRange");
+    el.overlayTimeOut = $("#overlayTimeOut");
+    el.overlayButtonRange = $("#overlayButtonRange");
+    el.overlayButtonOut = $("#overlayButtonOut");
+    el.overlayLinesSeg = $("#overlayLinesSeg");
+    el.overlayWidthSeg = $("#overlayWidthSeg");
+    el.overlayOffsetRange = $("#overlayOffsetRange");
+    el.overlayOffsetOut = $("#overlayOffsetOut");
+    el.overlayRadiusRange = $("#overlayRadiusRange");
+    el.overlayRadiusOut = $("#overlayRadiusOut");
+    el.overlayShowName = $("#overlayShowName");
+    el.overlayShowReset = $("#overlayShowReset");
+    el.overlayShowDismiss = $("#overlayShowDismiss");
     el.clearDoneRow = $("#clearDoneRow");
     el.clearAllRow = $("#clearAllRow");
     el.installRow = $("#installRow");
@@ -2027,6 +2108,7 @@
       if (output) output.textContent = value + suffix;
       applyAppearance(true);
       if (after) after(value);
+      syncNativeTimer(false);
       saveSoon();
     });
     input.addEventListener("change", function () {
@@ -2259,6 +2341,11 @@
     bindRange(el.topTimeRange, el.topTimeOut, "topTimeSize", "px", 16, 48);
     bindRange(el.topButtonRange, el.topButtonOut, "topButtonSize", "px", 28, 52);
     bindRange(el.overlayOpacityRange, el.overlayOpacityOut, "overlayOpacity", "%", 20, 100);
+    bindRange(el.overlayNameRange, el.overlayNameOut, "overlayNameSize", "px", 8, 28);
+    bindRange(el.overlayTimeRange, el.overlayTimeOut, "overlayTimeSize", "px", 16, 48);
+    bindRange(el.overlayButtonRange, el.overlayButtonOut, "overlayButtonSize", "px", 24, 52);
+    bindRange(el.overlayOffsetRange, el.overlayOffsetOut, "overlayTopOffset", "px", 0, 48);
+    bindRange(el.overlayRadiusRange, el.overlayRadiusOut, "overlayRadius", "px", 0, 26);
 
     bindColor(el.accentColor, el.accentColorHex, "accentColor", "#2f6bdf", true);
     bindColor(el.overlayBgColor, el.overlayBgColorHex, "overlayBgColor", "#1b2430", false);
@@ -2273,6 +2360,36 @@
     bindSwitch(el.showRingToggle, "showRing");
     bindSwitch(el.showDoneStatsToggle, "showDoneStats");
     bindSwitch(el.keepAwakeToggle, "keepAwake", syncWakeLock);
+
+    el.overlayLinesSeg.addEventListener("click", function (event) {
+      var btn = event.target.closest("button[data-oline]");
+      if (!btn) return;
+      state.settings.overlayMaxLines = Number(btn.dataset.oline);
+      save();
+      applySettingsUI();
+      syncNativeTimer(true);
+      haptic(6);
+    });
+
+    el.overlayWidthSeg.addEventListener("click", function (event) {
+      var btn = event.target.closest("button[data-owidth]");
+      if (!btn) return;
+      state.settings.overlayWidth = btn.dataset.owidth;
+      save();
+      applySettingsUI();
+      syncNativeTimer(true);
+      haptic(6);
+    });
+
+    bindSwitch(el.overlayShowName, "overlayShowName", function () {
+      syncNativeTimer(true);
+    });
+    bindSwitch(el.overlayShowReset, "overlayShowReset", function () {
+      syncNativeTimer(true);
+    });
+    bindSwitch(el.overlayShowDismiss, "overlayShowDismiss", function () {
+      syncNativeTimer(true);
+    });
 
     el.topLinesSeg.addEventListener("click", function (event) {
       var btn = event.target.closest("button[data-lines]");

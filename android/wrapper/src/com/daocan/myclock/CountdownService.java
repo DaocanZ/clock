@@ -346,42 +346,8 @@ public class CountdownService extends Service {
             overlay.hide();
             return;
         }
-        if (finished) {
-            overlay.show();
-            overlay.update(
-                    state.optString("name", "任务"),
-                    false,
-                    0L,
-                    0L,
-                    state.optInt("nameSize", 14),
-                    state.optInt("timeSize", 24),
-                    state.optInt("buttonSize", 34),
-                    true,
-                    state.optString("accentColor", "#2f6bdf"),
-                    state.optString("overlayBgColor", "#1b2430"),
-                    state.optInt("overlayOpacity", 82),
-                    true);
-            return;
-        }
-        boolean running = state.optBoolean("running", false);
-        long endAt = state.optLong("endAt", 0L);
-        long remaining = running
-                ? Math.max(0L, endAt - System.currentTimeMillis())
-                : Math.max(0L, state.optLong("remainingMs", 0L));
         overlay.show();
-        overlay.update(
-                state.optString("name", "任务"),
-                running,
-                endAt,
-                remaining,
-                state.optInt("nameSize", 14),
-                state.optInt("timeSize", 24),
-                state.optInt("buttonSize", 34),
-                state.optBoolean("showReset", true),
-                state.optString("accentColor", "#2f6bdf"),
-                state.optString("overlayBgColor", "#1b2430"),
-                state.optInt("overlayOpacity", 82),
-                false);
+        overlay.update(state);
     }
 
     private void startTicker() {

@@ -403,11 +403,46 @@ async function main() {
       (await evalJs(`getComputedStyle(document.querySelector('[data-act="toggle"]')).backgroundColor`)) ===
         "rgb(47, 107, 223)"
     );
-    const beforeDur = await evalJs(`document.querySelector('#editDur').textContent`);
+    const beforeDur = await evalJs(`document.querySelector('#editDur').value`);
     await evalJs(`document.querySelector('[data-dur="60"]').click()`);
     await sleep(250);
-    const afterDur = await evalJs(`document.querySelector('#editDur').textContent`);
-    check("时长步进 +1 分钟", beforeDur === "10:00" && afterDur === "11:00", `${beforeDur} → ${afterDur}`);
+    const afterDur = await evalJs(`document.querySelector('#editDur').value`);
+    check("时长步进 +1 分钟", beforeDur === "10" && afterDur === "11", `${beforeDur} → ${afterDur}`);
+
+    // 直接输入分钟数（不再只能一分钟一分钟地加减）
+    await evalJs(`(() => {
+      const input = document.querySelector('#editDur');
+      input.value = '37';
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await sleep(300);
+    check(
+      "时长可直接输入（37 分钟）",
+      (await evalJs(`__clock.state.tasks[0].roundSeconds`)) === 2220,
+      `${await evalJs(`__clock.state.tasks[0].roundSeconds`)}s`
+    );
+    check("输入后输入框显示 37", (await evalJs(`document.querySelector('#editDur').value`)) === "37");
+
+    // 小数分钟也能用（1.5 分钟 = 90 秒）
+    await evalJs(`(() => {
+      const input = document.querySelector('#editDur');
+      input.value = '1.5';
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await sleep(250);
+    check(
+      "时长支持小数分钟（1.5 分 = 90 秒）",
+      (await evalJs(`__clock.state.tasks[0].roundSeconds`)) === 90,
+      `${await evalJs(`__clock.state.tasks[0].roundSeconds`)}s`
+    );
+
+    // 复位成 10 分钟，后面用例依赖默认值
+    await evalJs(`(() => {
+      const input = document.querySelector('#editDur');
+      input.value = '10';
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await sleep(250);
 
     await evalJs(`(() => {
       const input = document.querySelector('#editExpected');

@@ -8,6 +8,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.LayoutInflater;
@@ -18,9 +19,13 @@ import android.widget.Button;
 import android.widget.Chronometer;
 import android.widget.TextView;
 
+import org.json.JSONObject;
+
 /**
  * 顶部系统悬浮条：TYPE_APPLICATION_OVERLAY，离开 App、回到桌面、打开其它应用时
- * 仍然贴在屏幕顶端，显示完整任务名 + 倒计时 + 暂停/重置。
+ * 仍然贴在屏幕顶端，显示任务名 + 倒计时 + 暂停/重置/消去。
+ *
+ * 所有外观都来自设置里的「悬浮条」分组（overlay* 字段），和应用内顶部条互不影响。
  */
 final class TimerOverlay {
     interface Listener {
@@ -33,6 +38,7 @@ final class TimerOverlay {
     private final Context context;
     private final Listener listener;
     private WindowManager windowManager;
+    private WindowManager.LayoutParams params;
     private View root;
     private TextView nameView;
     private TextView titleView;
@@ -42,18 +48,9 @@ final class TimerOverlay {
     private Button resetButton;
     private TextView dismissButton;
     private boolean visible = false;
-    private String lastName = "";
-    private boolean lastRunning = false;
-    private long lastEndAt = 0L;
-    private long lastRemaining = -1L;
-    private int lastNameSize = -1;
-    private int lastTimeSize = -1;
-    private int lastButtonSize = -1;
-    private boolean lastShowReset = true;
-    private String lastAccent = "";
-    private String lastBg = "";
-    private int lastOpacity = -1;
-    private boolean lastFinished = false;
+
+    /** 上一帧的状态签名，内容没变就不刷新，避免每秒重排。 */
+    private String key = "";
 
     TimerOverlay(Context context, Listener listener) {
         this.context = context;
@@ -120,7 +117,7 @@ final class TimerOverlay {
             }
             int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                     | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
-            WindowManager.LayoutParams params = new WindowManager.LayoutParams(
+            params = new WindowManager.LayoutParams(
                     WindowManager.LayoutParams.MATCH_PARENT,
                     WindowManager.LayoutParams.WRAP_CONTENT,
                     type,
@@ -134,85 +131,72 @@ final class TimerOverlay {
             }
             windowManager.addView(root, params);
             visible = true;
-            lastName = "";
-            lastRunning = false;
-            lastEndAt = 0L;
-            lastRemaining = -1L;
-            lastNameSize = -1;
-            lastTimeSize = -1;
-            lastButtonSize = -1;
-            lastAccent = "";
-            lastBg = "";
-            lastOpacity = -1;
-            lastFinished = false;
+            key = "";
         } catch (Exception e) {
             visible = false;
             root = null;
             windowManager = null;
+            params = null;
         }
     }
 
-    void update(
-            String name,
-            boolean running,
-            long endAt,
-            long remainingMs,
-            int nameSize,
-            int timeSize,
-            int buttonSize,
-            boolean showReset,
-            String accentColor,
-            String overlayBgColor,
-            int overlayOpacity,
-            boolean finished) {
+    /** 把完整状态传进来，内部自己挑字段，避免一长串位置参数。 */
+    void update(JSONObject state) {
         if (!visible || root == null) return;
-        long compareRemaining = running ? 0L : remainingMs;
-        if (name.equals(lastName)
-                && running == lastRunning
-                && endAt == lastEndAt
-                && compareRemaining == lastRemaining
-                && nameSize == lastNameSize
-                && timeSize == lastTimeSize
-                && buttonSize == lastButtonSize
-                && showReset == lastShowReset
-                && accentColor.equals(lastAccent)
-                && overlayBgColor.equals(lastBg)
-                && overlayOpacity == lastOpacity
-                && finished == lastFinished) {
-            return;
-        }
-        lastName = name;
-        lastRunning = running;
-        lastEndAt = endAt;
-        lastRemaining = compareRemaining;
-        lastNameSize = nameSize;
-        lastTimeSize = timeSize;
-        lastButtonSize = buttonSize;
-        lastShowReset = showReset;
-        lastAccent = accentColor;
-        lastBg = overlayBgColor;
-        lastOpacity = overlayOpacity;
-        lastFinished = finished;
 
+        String name = state.optString("name", "任务");
+        boolean finished = state.optBoolean("finished", false);
+        boolean running = state.optBoolean("running", false);
+        long endAt = state.optLong("endAt", 0L);
+        long remaining = running
+                ? Math.max(0L, endAt - System.currentTimeMillis())
+                : Math.max(0L, state.optLong("remainingMs", 0L));
+
+        int nameSize = clamp(state.optInt("nameSize", 14), 8, 40);
+        int timeSize = clamp(state.optInt("timeSize", 24), 12, 64);
+        int buttonSize = clamp(state.optInt("buttonSize", 34), 22, 64);
+        int nameLines = clamp(state.optInt("nameLines", 2), 1, 4);
+        boolean showName = state.optBoolean("showName", true);
+        boolean showReset = state.optBoolean("showReset", true);
+        boolean showDismiss = state.optBoolean("showDismiss", true);
+        int topOffset = clamp(state.optInt("topOffset", 0), 0, 200);
+        String widthMode = state.optString("overlayWidth", "full");
+        int radius = clamp(state.optInt("overlayRadius", 14), 0, 40);
+        String accentColor = state.optString("accentColor", "#2f6bdf");
+        String overlayBgColor = state.optString("overlayBgColor", "#1b2430");
+        int overlayOpacity = clamp(state.optInt("overlayOpacity", 82), 5, 100);
+
+        // 运行中不把逐秒变化的 remaining 算进签名，否则每秒都要重设 Chronometer 基准
+        String nextKey = name + "|" + finished + "|" + running + "|" + endAt + "|"
+                + (running ? 0L : remaining)
+                + "|" + nameSize + "|" + timeSize + "|" + buttonSize + "|" + nameLines
+                + "|" + showName + "|" + showReset + "|" + showDismiss + "|" + topOffset
+                + "|" + widthMode + "|" + radius + "|" + accentColor + "|" + overlayBgColor
+                + "|" + overlayOpacity;
+        if (nextKey.equals(key)) return;
+        key = nextKey;
+
+        // 名字区域
+        nameView.setVisibility(showName ? View.VISIBLE : View.GONE);
         nameView.setText(name);
-        nameView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, Math.max(9, nameSize));
-        chrono.setTextSize(TypedValue.COMPLEX_UNIT_DIP, Math.max(16, timeSize));
-        pausedTime.setTextSize(TypedValue.COMPLEX_UNIT_DIP, Math.max(16, timeSize));
+        nameView.setMaxLines(nameLines);
+        nameView.setEllipsize(TextUtils.TruncateAt.END);
+        nameView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, nameSize);
 
-        int buttonHeight = dp(Math.max(28, buttonSize));
+        chrono.setTextSize(TypedValue.COMPLEX_UNIT_DIP, timeSize);
+        pausedTime.setTextSize(TypedValue.COMPLEX_UNIT_DIP, timeSize);
+
+        int buttonHeight = dp(Math.max(22, buttonSize));
         int buttonText = Math.max(10, Math.round(buttonSize * 0.34f));
-        ViewGroup.LayoutParams pauseParams = pauseButton.getLayoutParams();
-        pauseParams.height = buttonHeight;
-        pauseButton.setLayoutParams(pauseParams);
-        pauseButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, buttonText);
-        ViewGroup.LayoutParams resetParams = resetButton.getLayoutParams();
-        resetParams.height = buttonHeight;
-        resetButton.setLayoutParams(resetParams);
-        resetButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, buttonText);
+        applyButtonSize(pauseButton, buttonHeight, buttonText);
+        applyButtonSize(resetButton, buttonHeight, buttonText);
         if (dismissButton != null) {
             dismissButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, Math.max(11, buttonText));
+            dismissButton.setVisibility(showDismiss ? View.VISIBLE : View.GONE);
         }
-        applyColors(accentColor, overlayBgColor, overlayOpacity);
+
+        applyWindow(topOffset, widthMode);
+        applyColors(accentColor, overlayBgColor, overlayOpacity, radius);
 
         titleView.setVisibility(finished ? View.VISIBLE : View.GONE);
         if (finished) {
@@ -233,7 +217,7 @@ final class TimerOverlay {
             chrono.setVisibility(View.VISIBLE);
             chrono.stop();
             // Chronometer 使用 elapsedRealtime 作为基准，不能传 epoch 时间戳
-            chrono.setBase(SystemClock.elapsedRealtime() + Math.max(0L, remainingMs));
+            chrono.setBase(SystemClock.elapsedRealtime() + Math.max(0L, remaining));
             chrono.setCountDown(true);
             chrono.start();
             pauseButton.setText("暂停");
@@ -241,19 +225,47 @@ final class TimerOverlay {
             chrono.stop();
             chrono.setVisibility(View.GONE);
             pausedTime.setVisibility(View.VISIBLE);
-            pausedTime.setText(formatMs(remainingMs));
+            pausedTime.setText(formatMs(remaining));
             pauseButton.setText("继续");
         }
     }
 
-    private void applyColors(String accentHex, String bgHex, int opacity) {
+    private void applyButtonSize(Button button, int height, int textSize) {
+        ViewGroup.LayoutParams lp = button.getLayoutParams();
+        lp.height = height;
+        button.setLayoutParams(lp);
+        button.setTextSize(TypedValue.COMPLEX_UNIT_DIP, textSize);
+    }
+
+    /** 整宽贴边 / 居中自适应 + 距屏幕顶端距离。 */
+    private void applyWindow(int topOffset, String widthMode) {
+        if (windowManager == null || params == null || root == null) return;
+        int newWidth = "wrap".equals(widthMode)
+                ? WindowManager.LayoutParams.WRAP_CONTENT
+                : WindowManager.LayoutParams.MATCH_PARENT;
+        int newGravity = "wrap".equals(widthMode)
+                ? Gravity.TOP | Gravity.CENTER_HORIZONTAL
+                : Gravity.TOP | Gravity.START;
+        int newY = dp(topOffset);
+        if (params.width == newWidth && params.gravity == newGravity && params.y == newY) return;
+        params.width = newWidth;
+        params.gravity = newGravity;
+        params.y = newY;
+        try {
+            windowManager.updateViewLayout(root, params);
+        } catch (Exception e) {
+            // ignore
+        }
+    }
+
+    private void applyColors(String accentHex, String bgHex, int opacity, int radiusDp) {
         int accent = parseColor(accentHex, 0xFF2F6BDF);
         int bg = parseColor(bgHex, 0xFF1B2430);
-        int alpha = Math.round(clamp(opacity, 20, 100) / 100f * 255f);
+        int alpha = Math.round(clamp(opacity, 5, 100) / 100f * 255f);
 
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(Color.argb(alpha, Color.red(bg), Color.green(bg), Color.blue(bg)));
-        shape.setCornerRadius(dp(14));
+        shape.setCornerRadius(dp(radiusDp));
         root.setBackground(shape);
 
         boolean lightBg = luminance(bg) > 0.62f && opacity >= 55;
@@ -310,6 +322,8 @@ final class TimerOverlay {
         visible = false;
         root = null;
         windowManager = null;
+        params = null;
+        key = "";
     }
 
     private static String formatMs(long ms) {

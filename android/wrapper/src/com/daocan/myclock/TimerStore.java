@@ -23,6 +23,12 @@ final class TimerStore {
     private static final String KEY_ROUND = "round_seconds";
     private static final String KEY_OVERLAY = "overlay_enabled";
     private static final String KEY_NAME_SIZE = "name_size";
+    private static final String KEY_NAME_LINES = "name_lines";
+    private static final String KEY_SHOW_NAME = "show_name";
+    private static final String KEY_SHOW_DISMISS = "show_dismiss";
+    private static final String KEY_TOP_OFFSET = "top_offset";
+    private static final String KEY_OVERLAY_WIDTH = "overlay_width";
+    private static final String KEY_OVERLAY_RADIUS = "overlay_radius";
     private static final String KEY_TIME_SIZE = "time_size";
     private static final String KEY_BTN_SIZE = "btn_size";
     private static final String KEY_SHOW_RESET = "show_reset";
@@ -57,6 +63,12 @@ final class TimerStore {
             state.put("roundSeconds", p.getLong(KEY_ROUND, 600L));
             state.put("overlayEnabled", p.getBoolean(KEY_OVERLAY, true));
             state.put("nameSize", p.getInt(KEY_NAME_SIZE, 14));
+            state.put("nameLines", p.getInt(KEY_NAME_LINES, 2));
+            state.put("showName", p.getBoolean(KEY_SHOW_NAME, true));
+            state.put("showDismiss", p.getBoolean(KEY_SHOW_DISMISS, true));
+            state.put("topOffset", p.getInt(KEY_TOP_OFFSET, 0));
+            state.put("overlayWidth", p.getString(KEY_OVERLAY_WIDTH, "full"));
+            state.put("overlayRadius", p.getInt(KEY_OVERLAY_RADIUS, 14));
             state.put("timeSize", p.getInt(KEY_TIME_SIZE, 24));
             state.put("buttonSize", p.getInt(KEY_BTN_SIZE, 34));
             state.put("showReset", p.getBoolean(KEY_SHOW_RESET, true));
@@ -86,6 +98,12 @@ final class TimerStore {
                 .putLong(KEY_ROUND, state.optLong("roundSeconds", 600L))
                 .putBoolean(KEY_OVERLAY, state.optBoolean("overlayEnabled", true))
                 .putInt(KEY_NAME_SIZE, state.optInt("nameSize", 14))
+                .putInt(KEY_NAME_LINES, state.optInt("nameLines", 2))
+                .putBoolean(KEY_SHOW_NAME, state.optBoolean("showName", true))
+                .putBoolean(KEY_SHOW_DISMISS, state.optBoolean("showDismiss", true))
+                .putInt(KEY_TOP_OFFSET, state.optInt("topOffset", 0))
+                .putString(KEY_OVERLAY_WIDTH, state.optString("overlayWidth", "full"))
+                .putInt(KEY_OVERLAY_RADIUS, state.optInt("overlayRadius", 14))
                 .putInt(KEY_TIME_SIZE, state.optInt("timeSize", 24))
                 .putInt(KEY_BTN_SIZE, state.optInt("buttonSize", 34))
                 .putBoolean(KEY_SHOW_RESET, state.optBoolean("showReset", true))
@@ -138,6 +156,12 @@ final class TimerStore {
                 .remove(KEY_ROUND)
                 .remove(KEY_OVERLAY)
                 .remove(KEY_NAME_SIZE)
+                .remove(KEY_NAME_LINES)
+                .remove(KEY_SHOW_NAME)
+                .remove(KEY_SHOW_DISMISS)
+                .remove(KEY_TOP_OFFSET)
+                .remove(KEY_OVERLAY_WIDTH)
+                .remove(KEY_OVERLAY_RADIUS)
                 .remove(KEY_TIME_SIZE)
                 .remove(KEY_BTN_SIZE)
                 .remove(KEY_SHOW_RESET)
