@@ -27,6 +27,7 @@ final class TimerOverlay {
         void onToggle();
         void onReset();
         void onOpenApp();
+        void onDismiss();
     }
 
     private final Context context;
@@ -39,6 +40,7 @@ final class TimerOverlay {
     private TextView pausedTime;
     private Button pauseButton;
     private Button resetButton;
+    private TextView dismissButton;
     private boolean visible = false;
     private String lastName = "";
     private boolean lastRunning = false;
@@ -69,6 +71,7 @@ final class TimerOverlay {
         pausedTime = view.findViewById(R.id.overlay_paused_time);
         pauseButton = view.findViewById(R.id.overlay_pause);
         resetButton = view.findViewById(R.id.overlay_reset);
+        dismissButton = view.findViewById(R.id.overlay_dismiss);
 
         pauseButton.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -82,6 +85,14 @@ final class TimerOverlay {
                 listener.onReset();
             }
         });
+        if (dismissButton != null) {
+            dismissButton.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    listener.onDismiss();
+                }
+            });
+        }
         View.OnClickListener openApp = new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -198,6 +209,9 @@ final class TimerOverlay {
         resetParams.height = buttonHeight;
         resetButton.setLayoutParams(resetParams);
         resetButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, buttonText);
+        if (dismissButton != null) {
+            dismissButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, Math.max(11, buttonText));
+        }
         applyColors(accentColor, overlayBgColor, overlayOpacity);
 
         titleView.setVisibility(finished ? View.VISIBLE : View.GONE);
@@ -249,6 +263,9 @@ final class TimerOverlay {
         resetButton.setTextColor(textColor);
         resetButton.setBackgroundTintList(
                 ColorStateList.valueOf(lightBg ? 0x22000000 : 0x33FFFFFF));
+        if (dismissButton != null) {
+            dismissButton.setTextColor(lightBg ? 0x99111827 : 0xCCFFFFFF);
+        }
         chrono.setTextColor(accent);
         pausedTime.setTextColor(accent);
         pauseButton.setTextColor(luminance(accent) > 0.66f ? 0xFF111827 : 0xFFFFFFFF);

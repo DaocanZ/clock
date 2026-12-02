@@ -33,6 +33,7 @@ final class TimerStore {
     private static final String KEY_CANCELLED = "cancelled_id";
     private static final String KEY_PENDING_ID = "pending_id";
     private static final String KEY_PENDING_NAME = "pending_name";
+    private static final String KEY_OVERLAY_DISMISSED = "overlay_dismissed";
 
     private TimerStore() {}
 
@@ -144,6 +145,7 @@ final class TimerStore {
                 .remove(KEY_OVERLAY_BG)
                 .remove(KEY_OVERLAY_OPACITY)
                 .remove(KEY_FINISHED)
+                .remove(KEY_OVERLAY_DISMISSED)
                 .apply();
     }
 
@@ -169,6 +171,15 @@ final class TimerStore {
                 .remove(KEY_PENDING_ID)
                 .remove(KEY_PENDING_NAME)
                 .apply();
+    }
+
+    /** 用户点了悬浮条上的“消去”：在 App 里重新暂停/继续之前不再自动弹出。 */
+    static boolean isOverlayDismissed(Context context) {
+        return prefs(context).getBoolean(KEY_OVERLAY_DISMISSED, false);
+    }
+
+    static void setOverlayDismissed(Context context, boolean dismissed) {
+        prefs(context).edit().putBoolean(KEY_OVERLAY_DISMISSED, dismissed).apply();
     }
 
     /** 给 JS 的当前状态；顺带清掉一次性的 cancelled 标记。 */

@@ -660,11 +660,25 @@
     stopVibrationTimer();
     var bridge = nativeBridge();
     if (bridge && typeof bridge.startAlarmVibration === "function") {
+      var started = false;
       try {
         bridge.startAlarmVibration(patternName);
-        return;
+        started = true;
       } catch (err) {
-        /* fall through */
+        started = false;
+      }
+      if (started) {
+        // 原生震动偶尔会被通知振动/状态同步打断，这里做自愈：发现停了就再起一次
+        vibTimer = setInterval(function () {
+          try {
+            if (typeof bridge.isAlarmVibrating === "function" && !bridge.isAlarmVibrating()) {
+              bridge.startAlarmVibration(patternName);
+            }
+          } catch (err) {
+            /* ignore */
+          }
+        }, 1200);
+        return;
       }
     }
     var native = nativeVibrate(conf.pattern);
@@ -689,6 +703,27 @@
 
   function previewVibration(patternName) {
     var conf = VIBRATION_PATTERNS[patternName] || VIBRATION_PATTERNS.normal;
+    var bridge = nativeBridge();
+    if (bridge && typeof bridge.canVibrate === "function") {
+      var has = true;
+      try {
+        has = bridge.canVibrate();
+      } catch (err) {
+        has = true;
+      }
+      if (!has) {
+        toast("系统没有检测到振动器，请检查手机振动设置");
+        return;
+      }
+    }
+    if (bridge && typeof bridge.previewAlarmVibration === "function") {
+      try {
+        bridge.previewAlarmVibration(patternName);
+        return;
+      } catch (err) {
+        /* fall through */
+      }
+    }
     if (nativeVibrate(conf.pattern)) return;
     if (!navigator.vibrate) {
       toast("当前环境不支持震动");

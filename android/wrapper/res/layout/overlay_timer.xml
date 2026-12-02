@@ -88,5 +88,19 @@
             android:textAllCaps="false"
             android:textColor="#FFFFFFFF"
             android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/overlay_dismiss"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:background="?android:attr/selectableItemBackground"
+            android:paddingStart="6dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="6dp"
+            android:paddingBottom="6dp"
+            android:text="消去"
+            android:textColor="#CCFFFFFF"
+            android:textSize="12sp" />
     </LinearLayout>
 </LinearLayout>

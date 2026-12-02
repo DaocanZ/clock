@@ -33,6 +33,11 @@ public class CountdownService extends Service {
         public void run() {
             JSONObject state = TimerStore.load(CountdownService.this);
             if (state.optBoolean("finished", false)) {
+                // 被通知振动/系统打断后自动续上，保证“响着响着不震了”不会发生
+                AlarmVibrator.ensure(
+                        CountdownService.this,
+                        state.optString("vibratePattern", "normal"),
+                        state.optString("alertMode", "both"));
                 refreshOverlay(state);
                 handler.postDelayed(this, 1000L);
                 return;
@@ -85,6 +90,11 @@ public class CountdownService extends Service {
             @Override
             public void onOpenApp() {
                 openApp();
+            }
+
+            @Override
+            public void onDismiss() {
+                dismissOverlay();
             }
         });
     }
@@ -185,6 +195,7 @@ public class CountdownService extends Service {
         }
         TimerStore.save(this, state);
         TimerRuntime.cancelAlarm(this);
+        TimerStore.setOverlayDismissed(this, false);
         startForeground(
                 Notifier.TIMER_NOTIFICATION_ID,
                 Notifier.pausedNotification(this, state.optString("name", "任务"), remaining));
@@ -208,6 +219,7 @@ public class CountdownService extends Service {
             // ignore
         }
         TimerStore.save(this, state);
+        TimerStore.setOverlayDismissed(this, false);
         applyState(state);
     }
 
@@ -226,6 +238,7 @@ public class CountdownService extends Service {
         }
         TimerStore.save(this, state);
         TimerRuntime.cancelAlarm(this);
+        TimerStore.setOverlayDismissed(this, false);
         startForeground(
                 Notifier.TIMER_NOTIFICATION_ID,
                 Notifier.pausedNotification(this, state.optString("name", "任务"), roundSeconds * 1000L));
@@ -251,7 +264,18 @@ public class CountdownService extends Service {
                 Notifier.ALARM_NOTIFICATION_ID,
                 Notifier.buildAlarm(this, name, mode, state.optInt("ringDuration", 0)));
         Notifier.cancelTimerNotification(this);
-        AlarmVibrator.start(this, state.optString("vibratePattern", "normal"), mode);
+        // 通知本身也会震一下，等它震完再接管，避免两个震动互相取消
+        handler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                JSONObject current = TimerStore.load(CountdownService.this);
+                if (!current.optBoolean("finished", false)) return;
+                AlarmVibrator.start(
+                        CountdownService.this,
+                        current.optString("vibratePattern", "normal"),
+                        current.optString("alertMode", "both"));
+            }
+        }, 600L);
         startTicker();
         refreshOverlay(state);
     }
@@ -260,8 +284,22 @@ public class CountdownService extends Service {
         TimerStore.clearPendingAlarm(this);
         Notifier.cancelAlarmNotification(this);
         AlarmVibrator.stop(this);
+        TimerStore.setOverlayDismissed(this, false);
+        if (overlay != null) overlay.hide();
+        if (handler != null) handler.removeCallbacksAndMessages(null);
         stopForeground(true);
         stopSelf();
+    }
+
+    /** 悬浮条上的“消去”：计时中只是收起，回 App 暂停/继续后恢复；已到点则彻底停掉闹钟。 */
+    private void dismissOverlay() {
+        JSONObject state = TimerStore.load(this);
+        if (state.optBoolean("finished", false)) {
+            dismissFinished();
+            return;
+        }
+        TimerStore.setOverlayDismissed(this, true);
+        if (overlay != null) overlay.hide();
     }
 
     private void openApp() {
@@ -283,12 +321,18 @@ public class CountdownService extends Service {
         String id = state.optString("id", "");
         boolean enabled = state.optBoolean("overlayEnabled", true);
         boolean canDraw = Settings.canDrawOverlays(this);
-        boolean show = !id.isEmpty() && enabled && canDraw && !MainActivity.isForeground;
+        boolean finished = state.optBoolean("finished", false);
+        boolean dismissed = TimerStore.isOverlayDismissed(this);
+        // 到点了必须弹出来；计时中被“消去”过就先收着，等用户在 App 里暂停/继续后再恢复
+        boolean show = !id.isEmpty()
+                && enabled
+                && canDraw
+                && !MainActivity.isForeground
+                && (finished || !dismissed);
         if (!show) {
             overlay.hide();
             return;
         }
-        boolean finished = state.optBoolean("finished", false);
         if (finished) {
             overlay.show();
             overlay.update(
@@ -339,8 +383,10 @@ public class CountdownService extends Service {
     @Override
     public void onDestroy() {
         cancelTicker();
+        if (handler != null) handler.removeCallbacksAndMessages(null);
         if (overlay != null) overlay.hide();
-        AlarmVibrator.stop(this);
+        // 闹钟正在响时服务被回收/重启，不能把震动一起带走
+        if (!TimerStore.load(this).optBoolean("finished", false)) AlarmVibrator.stop(this);
         super.onDestroy();
     }
 

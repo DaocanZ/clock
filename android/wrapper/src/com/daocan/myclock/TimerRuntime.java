@@ -64,15 +64,19 @@ final class TimerRuntime {
         TimerStore.markFinished(context);
         cancelAlarm(context);
 
+        String name = state.optString("name", "任务");
+        String mode = state.optString("alertMode", "both");
+        String pattern = state.optString("vibratePattern", "normal");
+
         if (MainActivity.isForeground) {
             Notifier.cancelTimerNotification(context);
-            AlarmVibrator.stop(context);
             context.stopService(new Intent(context, CountdownService.class));
+            // 前台由网页弹窗负责铃声，但震动统一由原生接管：
+            // 以前这里会 AlarmVibrator.stop()，正好把网页刚启动的震动掐掉（响铃不震的元凶）。
+            AlarmVibrator.start(context, pattern, mode);
             return;
         }
 
-        String name = state.optString("name", "任务");
-        String mode = state.optString("alertMode", "both");
         TimerStore.setPendingAlarm(context, id, name);
 
         Intent service = new Intent(context, CountdownService.class)
@@ -93,7 +97,7 @@ final class TimerRuntime {
             // 后台启动前台服务被限制时的兜底：只发系统闹钟通知
             Notifier.cancelTimerNotification(context);
             Notifier.postAlarm(context, name, mode, state.optInt("ringDuration", 0));
-            AlarmVibrator.start(context, state.optString("vibratePattern", "normal"), mode);
+            AlarmVibrator.start(context, pattern, mode);
         }
     }
 
@@ -102,16 +106,21 @@ final class TimerRuntime {
         JSONObject state = TimerStore.load(context);
         String id = state.optString("id", "");
         if (!id.isEmpty()) TimerStore.setCancelled(context, id);
+        TimerStore.clearPendingAlarm(context);
+        AlarmVibrator.stop(context);
         clearState(context);
         Notifier.cancelAlarmNotification(context);
     }
 
     /** 只清掉通知/服务，不写“用户取消”标记（用于 JS 同步空状态 / 重置）。 */
     static void clearState(Context context) {
+        boolean ringing = TimerStore.load(context).optBoolean("finished", false)
+                || AlarmVibrator.isAlarming();
         TimerStore.clearTimer(context);
         cancelAlarm(context);
         Notifier.cancelTimerNotification(context);
-        AlarmVibrator.stop(context);
+        // 闹钟正在响时不要顺手把震动停掉：用户还没点“知道了/停止”。
+        if (!ringing) AlarmVibrator.stop(context);
         context.stopService(new Intent(context, CountdownService.class));
     }
 }

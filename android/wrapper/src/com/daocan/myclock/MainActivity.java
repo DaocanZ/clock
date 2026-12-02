@@ -120,7 +120,28 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void startAlarmVibration(String pattern) {
-            AlarmVibrator.start(MainActivity.this, pattern, "both");
+            AlarmVibrator.start(MainActivity.this, pattern);
+        }
+
+        @JavascriptInterface
+        public boolean isAlarmVibrating() {
+            return AlarmVibrator.isVibrating(MainActivity.this);
+        }
+
+        /** 试听：走和到点提醒相同的震动路径，方便确认手机到底震不震。 */
+        @JavascriptInterface
+        public void previewAlarmVibration(String pattern) {
+            AlarmVibrator.preview(MainActivity.this, pattern);
+        }
+
+        @JavascriptInterface
+        public boolean canVibrate() {
+            try {
+                Vibrator vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+                return vibrator != null && vibrator.hasVibrator();
+            } catch (Exception e) {
+                return false;
+            }
         }
 
         @JavascriptInterface
@@ -133,6 +154,20 @@ public class MainActivity extends Activity {
             if (json == null || json.isEmpty()) {
                 TimerRuntime.clearState(MainActivity.this);
                 return;
+            }
+            // 换了新倒计时 / 从暂停变成开始：之前“消去”过的悬浮条该重新出现
+            try {
+                org.json.JSONObject prev = TimerStore.load(MainActivity.this);
+                org.json.JSONObject next = new org.json.JSONObject(json);
+                String prevId = prev.optString("id", "");
+                String nextId = next.optString("id", "");
+                boolean started = next.optBoolean("running", false)
+                        && !prev.optBoolean("running", false);
+                if ((!prevId.isEmpty() && !prevId.equals(nextId)) || started) {
+                    TimerStore.setOverlayDismissed(MainActivity.this, false);
+                }
+            } catch (Exception e) {
+                // ignore
             }
             Intent intent = new Intent(MainActivity.this, CountdownService.class)
                     .setAction(CountdownService.ACTION_SYNC)
@@ -176,6 +211,7 @@ public class MainActivity extends Activity {
         public void stopAlarm() {
             clearAlarmNotification();
             AlarmVibrator.stop(MainActivity.this);
+            TimerStore.setOverlayDismissed(MainActivity.this, false);
             stopService(new Intent(MainActivity.this, CountdownService.class));
         }
 
