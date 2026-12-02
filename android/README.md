@@ -3,7 +3,7 @@
 一个为手机重新设计的「顶部常驻倒计时」时钟：
 
 - **顶部一条 58px 起的倒计时条**：左边任务名 + 状态，右边大号 `MM:SS`，旁边「暂停/继续」「重置」。滚动清单、切换页面时它始终吸顶，不占太多屏幕。
-- **任务名永远显示完整**：不省略、不截断；太长时按比例自动缩小（默认 3 行，可设置 1~4 行 / 最小字号 / 是否自动缩小），缩到最小仍放不下时宁可让顶部条长高，也不省略文字。
+- **任务名永远显示完整**：不省略、不截断；太长时按比例自动缩小（默认 3 行，可设置 1~4 行 / 最小字号 / 是否自动缩小），缩到最小仍放不下时宁可让顶部条长高，也不省略文字。计时页任务胶囊、通知栏折叠/展开态、到点闹钟通知也全部改为多行完整布局。
 - **提醒方式三选一 + 静音**：`铃声` / `仅震动` / `铃声+震动` / `静音`；铃声与震动分别有自己的详细设置。
 - 铃声：经典 / 清脆 / 低沉 / **本地音频文件**（8MB 内，IndexedDB 保存）；可调音量、一直响 / 20 秒 / 只响一次、试听。
 - 震动：轻柔 / 标准 / 强烈，可试听；APK 内置原生震动桥，WebView 不支持 `navigator.vibrate` 时也能“仅震动”。
@@ -42,7 +42,7 @@ android/
 ├── serve.py                # 本地预览服务器
 ├── tests/
 │   ├── engine.test.mjs     # 15 项计时逻辑单测
-│   ├── ui.e2e.mjs          # 93 项真实浏览器 UI/交互测试 + 截图
+│   ├── ui.e2e.mjs          # 99 项真实浏览器 UI/交互测试 + 截图
 │   └── phone.html          # 模拟手机外框
 └── screenshots/            # 自动化生成的验收截图
 ```
@@ -51,7 +51,7 @@ android/
 
 ### 方式一：APK（推荐）
 
-构建产物：`android/dist/MyClock-1.2.0.apk`（约 225 KB，minSdk 24 / Android 7.0+）。
+构建产物：`android/dist/MyClock-1.2.1.apk`（约 230 KB，minSdk 24 / Android 7.0+）。
 
 1. 把 APK 传到手机（数据线 / 网盘 / 微信文件传输均可）；
 2. 点击安装，若提示「禁止安装未知来源」，在系统设置里允许对应应用安装；
@@ -88,7 +88,7 @@ powershell -ExecutionPolicy Bypass -File android\build-apk.ps1 -SdkDir D:\Androi
 1. 复制 `android/web` 到 APK 的 `assets/`；
 2. `javac` 编译 `wrapper/src`，`d8` 生成 `classes.dex`；
 3. `aapt2` 编译资源并链接 APK；
-4. 追加 dex、`zipalign`、用固定调试密钥签名，输出 `android/dist/MyClock-1.2.0.apk`；
+4. 追加 dex、`zipalign`、用固定调试密钥签名，输出 `android/dist/MyClock-1.2.1.apk`；
 5. 校验签名与 badging。
 
 ## 设置项一览
@@ -110,7 +110,7 @@ powershell -ExecutionPolicy Bypass -File android\build-apk.ps1 -SdkDir D:\Androi
 # 纯逻辑单测（不需要浏览器）
 node android/tests/engine.test.mjs
 
-# 真实浏览器 UI 模拟测试：412×915 安卓视口，93 项检查 + 13 张截图
+# 真实浏览器 UI 模拟测试：412×915 安卓视口，99 项检查 + 14 张截图
 node android/tests/ui.e2e.mjs
 ```
 
@@ -140,6 +140,7 @@ node android/tests/ui.e2e.mjs
 | `07-phone-frame.png` | 模拟安卓手机外框 |
 | `08-narrow.png` | 360px 窄屏 |
 | `08b-narrow-long.png` | 360px 窄屏 + 超长任务名 |
+| `08c-320-long.png` | 320px 极窄屏 + 超长任务名 |
 | `09-dark.png` | 深色模式 |
 | `10-long-name.png` | 40 字长任务名完整显示 |
 | `11-alarm-long.png` | 长任务名闹钟 |
@@ -149,7 +150,7 @@ node android/tests/ui.e2e.mjs
 APK 里除了 WebView，还有一套原生倒计时兜底：
 
 1. 网页把「当前顶部条倒计时」通过 `AndroidBridge.syncTimer(json)` 同步给原生（任务名、结束时间、提醒方式、震动强度、响铃时长）。
-2. `CountdownService` 作为前台服务运行，用系统 chronometer 在通知栏/状态栏显示剩余时间；锁屏、切后台、回桌面都继续走。
+2. `CountdownService` 作为前台服务运行，用系统 chronometer 在通知栏/状态栏显示剩余时间；锁屏、切后台、回桌面都继续走。通知使用自定义 RemoteViews：折叠态是“时间 + 多行任务名”，展开态是大号时间 + 完整任务名，任务名不省略。
 3. 前台服务每 500ms 检查一次到点；同时用 `AlarmManager.setExactAndAllowWhileIdle` 注册兜底闹钟，进程被杀也能在到点广播。
 4. 到点且 App 不在前台：发高优先级闹钟通知（铃声/震动/两者/静音通道）+ 全屏提醒；记录待处理提醒，下次打开 App 自动补弹闹钟界面。
 5. 通知栏操作：
@@ -175,6 +176,7 @@ APK 里除了 WebView，还有一套原生倒计时兜底：
 ## 已知限制
 
 - 顶部条本身仍是**应用内常驻**；退到桌面后看不到它，但状态栏/通知栏会保留倒计时通知（APK）。
+- 通知栏折叠态的高度由 Android 系统控制；应用按 40 字任务名设计了两行自定义布局，展开通知可看到完整任务名，个别厂商 ROM 或超大系统字体下折叠态仍可能被系统裁切。
 - 这是**倒计时**，不是“设定几点响”的闹钟；没有日历/重复闹钟功能。
 - 后台只跟踪**顶部条当前显示的这一个倒计时**（手机计时器习惯）；同时运行多个任务时，其他任务仍在 App 内正常计时，但通知栏只显示最快结束的那个。
 - 后台到点使用系统闹钟通知声音（受系统音量/勿扰控制）；App 在前台时使用设置里选的铃声（含本地音频）。自定义本地音频暂不用于后台通知。

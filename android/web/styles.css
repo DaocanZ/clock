@@ -508,16 +508,16 @@ h1, h2, p { margin: 0; }
   display: flex;
   align-items: center;
   gap: 6px;
-  max-width: 170px;
-  height: 34px;
-  padding: 0 13px;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 6px 13px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--muted);
   font-size: 12.5px;
   font-weight: 600;
-  white-space: nowrap;
+  white-space: normal;
   transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 .chip.active {
@@ -526,7 +526,7 @@ h1, h2, p { margin: 0; }
   color: #fff;
   box-shadow: 0 4px 12px rgba(47, 107, 223, 0.24);
 }
-.chip-name { overflow: hidden; text-overflow: ellipsis; }
+.chip-name { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 .chip-empty { color: var(--muted); font-size: 12.5px; padding: 8px 2px; }
 
 .ring-card {

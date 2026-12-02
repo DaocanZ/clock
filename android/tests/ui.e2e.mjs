@@ -659,6 +659,18 @@ async function main() {
       "计时页任务名没有裁切",
       fit.timerScrollW <= fit.timerClientW + 1 && fit.timerScrollH <= fit.timerClientH + 1
     );
+    const chipFit = await evalJs(`(() => {
+      const chip = document.querySelector('#taskChips .chip.active .chip-name');
+      const style = getComputedStyle(chip);
+      return {
+        text: chip.textContent,
+        scrollW: chip.scrollWidth,
+        clientW: chip.clientWidth,
+        overflow: style.textOverflow,
+      };
+    })()`);
+    check("计时页任务胶囊完整显示", chipFit.text === longName && chipFit.scrollW <= chipFit.clientW + 1, chipFit.overflow);
+    check("计时页任务胶囊不使用省略号", chipFit.overflow !== "ellipsis", chipFit.overflow);
     await shot("10-long-name.png");
 
     // 把“最多行数”调到 2 行，应该进一步缩小字号但仍完整显示
@@ -856,6 +868,42 @@ async function main() {
     );
     check("360px 超长任务名字号可读", narrowLong.font >= 9.5 && narrowLong.font <= 14, `${narrowLong.font}px`);
     await shot("08b-narrow-long.png");
+
+    console.log("\n— 320px 极窄屏 —");
+    await cdp.send("Emulation.setDeviceMetricsOverride", {
+      width: 320,
+      height: 800,
+      deviceScaleFactor: 2,
+      mobile: true,
+      screenWidth: 320,
+      screenHeight: 800,
+    });
+    await sleep(600);
+    const tiny = await evalJs(`(() => {
+      const bar = document.querySelector('#barName');
+      const chip = document.querySelector('#taskChips .chip.active .chip-name');
+      const barStyle = getComputedStyle(bar);
+      return {
+        text: bar.textContent,
+        scrollW: bar.scrollWidth,
+        clientW: bar.clientWidth,
+        scrollH: bar.scrollHeight,
+        clientH: bar.clientHeight,
+        font: parseFloat(barStyle.fontSize),
+        topbarH: document.querySelector('.topbar').getBoundingClientRect().height,
+        chipText: chip.textContent,
+        chipScrollW: chip.scrollWidth,
+        chipClientW: chip.clientWidth,
+      };
+    })()`);
+    check("320px 顶部条任务名完整显示", tiny.text === longName && tiny.scrollW <= tiny.clientW + 1);
+    check("320px 顶部条任务名没有纵向裁切", tiny.scrollH <= tiny.clientH + 1 && tiny.topbarH <= 140, `${tiny.topbarH.toFixed(1)}px`);
+    check("320px 顶部条任务名字号可读", tiny.font >= 9 && tiny.font <= 14, `${tiny.font}px`);
+    check(
+      "320px 计时页任务胶囊完整显示",
+      tiny.chipText === longName && tiny.chipScrollW <= tiny.chipClientW + 1
+    );
+    await shot("08c-320-long.png");
 
     console.log("\n— 深色模式 —");
     await cdp.send("Emulation.setEmulatedMedia", {

@@ -92,10 +92,39 @@ Write-Step "复制 Web 资源"
 Copy-Item (Join-Path $PSScriptRoot "web\*") $assets -Recurse
 Write-Host "    assets -> $assets"
 
-# ---------- 3. 编译 Java ----------
+# ---------- 3. 资源 -> R.java + 基础 APK ----------
+Write-Step "aapt2 编译资源"
+$baseApk = Join-Path $build "base.apk"
+$rjava = Join-Path $build "rjava"
+New-Item -ItemType Directory -Force $rjava | Out-Null
+& $aapt2 compile --dir (Join-Path $PSScriptRoot "wrapper\res") -o $compiled
+if ($LASTEXITCODE -ne 0) { throw "aapt2 compile 失败。" }
+
+Write-Step "aapt2 链接 APK（含 assets / 生成 R.java）"
+$flats = Get-ChildItem $compiled -Recurse -Filter *.flat | ForEach-Object { $_.FullName }
+$linkArgs = @(
+    "link", "-o", $baseApk,
+    "-I", $androidJar,
+    "--manifest", (Join-Path $PSScriptRoot "wrapper\AndroidManifest.xml"),
+    "-A", $assets,
+    "--java", $rjava,
+    "--min-sdk-version", "24",
+    "--target-sdk-version", "34",
+    "--version-code", "4",
+    "--version-name", "1.2.1",
+    "--auto-add-overlay"
+) + $flats
+& $aapt2 @linkArgs
+if ($LASTEXITCODE -ne 0) { throw "aapt2 link 失败。" }
+
+# ---------- 4. 编译 Java ----------
 Write-Step "编译 Java（minSdk 24）"
-$sources = Get-ChildItem (Join-Path $PSScriptRoot "wrapper\src") -Recurse -Filter *.java |
-    ForEach-Object { $_.FullName }
+$sources = @(
+    Get-ChildItem (Join-Path $PSScriptRoot "wrapper\src") -Recurse -Filter *.java |
+        ForEach-Object { $_.FullName }
+) + @(
+    Get-ChildItem $rjava -Recurse -Filter *.java | ForEach-Object { $_.FullName }
+)
 if (-not $sources) { throw "wrapper/src 下没有 Java 源码。" }
 & $javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath $androidJar -d $classes $sources
 if ($LASTEXITCODE -ne 0) { throw "javac 失败。" }
@@ -104,28 +133,6 @@ Write-Step "d8 生成 classes.dex"
 $classFiles = Get-ChildItem $classes -Recurse -Filter *.class | ForEach-Object { $_.FullName }
 & $d8 --release --lib $androidJar --min-api 24 --output $dex $classFiles
 if ($LASTEXITCODE -ne 0) { throw "d8 失败。" }
-
-# ---------- 4. 资源与 APK ----------
-Write-Step "aapt2 编译资源"
-& $aapt2 compile --dir (Join-Path $PSScriptRoot "wrapper\res") -o $compiled
-if ($LASTEXITCODE -ne 0) { throw "aapt2 compile 失败。" }
-
-Write-Step "aapt2 链接 APK（含 assets）"
-$flats = Get-ChildItem $compiled -Recurse -Filter *.flat | ForEach-Object { $_.FullName }
-$baseApk = Join-Path $build "base.apk"
-$linkArgs = @(
-    "link", "-o", $baseApk,
-    "-I", $androidJar,
-    "--manifest", (Join-Path $PSScriptRoot "wrapper\AndroidManifest.xml"),
-    "-A", $assets,
-    "--min-sdk-version", "24",
-    "--target-sdk-version", "34",
-    "--version-code", "3",
-    "--version-name", "1.2.0",
-    "--auto-add-overlay"
-) + $flats
-& $aapt2 @linkArgs
-if ($LASTEXITCODE -ne 0) { throw "aapt2 link 失败。" }
 
 Write-Step "加入 classes.dex"
 $zipScript = @"
@@ -155,7 +162,7 @@ $aligned = Join-Path $build "aligned.apk"
 & $zipalign -f -p 4 $baseApk $aligned | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "zipalign 失败。" }
 
-$apkName = "MyClock-1.2.0.apk"
+$apkName = "MyClock-1.2.1.apk"
 $finalApk = Join-Path $OutDir $apkName
 & $apksigner sign --ks $keystore --ks-pass pass:android --key-pass pass:android --out $finalApk $aligned
 if ($LASTEXITCODE -ne 0) { throw "apksigner 签名失败。" }

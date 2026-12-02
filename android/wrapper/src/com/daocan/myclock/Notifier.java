@@ -6,9 +6,12 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
-import android.media.AudioAttributes;import android.media.RingtoneManager;
+import android.media.AudioAttributes;
+import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
+import android.view.View;
+import android.widget.RemoteViews;
 
 /** 通知构建：前台倒计时通知、暂停通知、到点闹钟通知。 */
 final class Notifier {
@@ -121,6 +124,43 @@ final class Notifier {
         return new Notification.Action.Builder(icon, title, intent).build();
     }
 
+    /** 折叠态自定义布局：时间在左，任务名在右多行显示，不省略。 */
+    private static RemoteViews compactTaskView(
+            Context context, String name, long endAt, long remainingMs, boolean running) {
+        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.notif_compact);
+        views.setTextViewText(R.id.compact_task, name);
+        if (running) {
+            views.setViewVisibility(R.id.compact_chrono, View.VISIBLE);
+            views.setViewVisibility(R.id.compact_paused_time, View.GONE);
+            views.setChronometer(R.id.compact_chrono, endAt, null, true);
+            views.setChronometerCountDown(R.id.compact_chrono, true);
+        } else {
+            views.setViewVisibility(R.id.compact_chrono, View.GONE);
+            views.setViewVisibility(R.id.compact_paused_time, View.VISIBLE);
+            views.setTextViewText(R.id.compact_paused_time, formatMs(remainingMs));
+        }
+        return views;
+    }
+
+    /** 展开态自定义布局：任务名多行完整显示，不省略。 */
+    private static RemoteViews bigTaskView(
+            Context context, String name, long endAt, long remainingMs, boolean running) {
+        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.notif_timer);
+        views.setTextViewText(R.id.notif_task, name);
+        views.setTextViewText(R.id.notif_label, running ? "倒计时" : "已暂停");
+        if (running) {
+            views.setViewVisibility(R.id.notif_chrono, View.VISIBLE);
+            views.setViewVisibility(R.id.notif_paused_time, View.GONE);
+            views.setChronometer(R.id.notif_chrono, endAt, null, true);
+            views.setChronometerCountDown(R.id.notif_chrono, true);
+        } else {
+            views.setViewVisibility(R.id.notif_chrono, View.GONE);
+            views.setViewVisibility(R.id.notif_paused_time, View.VISIBLE);
+            views.setTextViewText(R.id.notif_paused_time, formatMs(remainingMs));
+        }
+        return views;
+    }
+
     static Notification runningNotification(Context context, String name, long endAt) {
         Notification.Builder builder = builder(context, CH_RUNNING)
                 .setContentTitle(name)
@@ -136,6 +176,8 @@ final class Notifier {
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setContentIntent(openApp(context, false))
                 .setStyle(new Notification.BigTextStyle().bigText(name))
+                .setCustomContentView(compactTaskView(context, name, endAt, 0L, true))
+                .setCustomBigContentView(bigTaskView(context, name, endAt, 0L, true))
                 .addAction(action(android.R.drawable.ic_media_pause, "暂停", serviceAction(context, CountdownService.ACTION_PAUSE, 31)))
                 .addAction(action(android.R.drawable.ic_menu_close_clear_cancel, "取消", broadcastAction(context, TimerAlarmReceiver.ACTION_CANCEL_TIMER, 32)));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -157,6 +199,8 @@ final class Notifier {
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setContentIntent(openApp(context, false))
                 .setStyle(new Notification.BigTextStyle().bigText(name + "\n已暂停 · " + formatMs(remainingMs)))
+                .setCustomContentView(compactTaskView(context, name, 0L, remainingMs, false))
+                .setCustomBigContentView(bigTaskView(context, name, 0L, remainingMs, false))
                 .addAction(action(android.R.drawable.ic_media_play, "继续", serviceAction(context, CountdownService.ACTION_RESUME, 33)))
                 .addAction(action(android.R.drawable.ic_menu_close_clear_cancel, "取消", broadcastAction(context, TimerAlarmReceiver.ACTION_CANCEL_TIMER, 34)))
                 .build();
@@ -174,6 +218,8 @@ final class Notifier {
         else channel = CH_ALARM_BOTH;
 
         PendingIntent fullScreen = openApp(context, true);
+        RemoteViews compactAlarm = new RemoteViews(context.getPackageName(), R.layout.notif_alarm);
+        compactAlarm.setTextViewText(R.id.alarm_task, name);
         Notification.Builder builder = builder(context, channel)
                 .setContentTitle("⏰ 时间到！")
                 .setContentText(name)
@@ -187,6 +233,7 @@ final class Notifier {
                 .setShowWhen(true)
                 .setContentIntent(fullScreen)
                 .setFullScreenIntent(fullScreen, true)
+                .setCustomContentView(compactAlarm)
                 .setStyle(new Notification.BigTextStyle().bigText("倒计时结束，请完成任务：\n" + name))
                 .addAction(action(android.R.drawable.ic_menu_close_clear_cancel, "停止", broadcastAction(context, TimerAlarmReceiver.ACTION_STOP_ALARM, 35)));
 
