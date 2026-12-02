@@ -47,7 +47,7 @@ final class TimerRuntime {
         alarmIntent(context).cancel();
     }
 
-    /** 到点：标记结束；应用不在前台时发系统闹钟通知并记录待处理提醒。 */
+    /** 到点：标记结束；前台交给网页弹窗，后台保留服务显示“时间到”悬浮条 + 系统闹钟通知。 */
     static void finish(Context context) {
         JSONObject state = TimerStore.load(context);
         String id = state.optString("id", "");
@@ -63,17 +63,37 @@ final class TimerRuntime {
 
         TimerStore.markFinished(context);
         cancelAlarm(context);
-        Notifier.cancelTimerNotification(context);
-        context.stopService(new Intent(context, CountdownService.class));
 
-        if (!MainActivity.isForeground) {
-            String name = state.optString("name", "任务");
-            TimerStore.setPendingAlarm(context, id, name);
-            Notifier.postAlarm(
-                    context,
-                    name,
-                    state.optString("alertMode", "both"),
-                    state.optInt("ringDuration", 0));
+        if (MainActivity.isForeground) {
+            Notifier.cancelTimerNotification(context);
+            AlarmVibrator.stop(context);
+            context.stopService(new Intent(context, CountdownService.class));
+            return;
+        }
+
+        String name = state.optString("name", "任务");
+        String mode = state.optString("alertMode", "both");
+        TimerStore.setPendingAlarm(context, id, name);
+
+        Intent service = new Intent(context, CountdownService.class)
+                .setAction(CountdownService.ACTION_FINISHED);
+        boolean started = false;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(service);
+            } else {
+                context.startService(service);
+            }
+            started = true;
+        } catch (Exception e) {
+            started = false;
+        }
+
+        if (!started) {
+            // 后台启动前台服务被限制时的兜底：只发系统闹钟通知
+            Notifier.cancelTimerNotification(context);
+            Notifier.postAlarm(context, name, mode, state.optInt("ringDuration", 0));
+            AlarmVibrator.start(context, state.optString("vibratePattern", "normal"), mode);
         }
     }
 
@@ -91,6 +111,7 @@ final class TimerRuntime {
         TimerStore.clearTimer(context);
         cancelAlarm(context);
         Notifier.cancelTimerNotification(context);
+        AlarmVibrator.stop(context);
         context.stopService(new Intent(context, CountdownService.class));
     }
 }

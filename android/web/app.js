@@ -35,7 +35,7 @@
   };
   var SOUND_LABEL = { classic: "经典", bright: "清脆", low: "低沉", custom: "自定义" };
   var ALERT_NOTE = {
-    sound: "只播放铃声，不震动。",
+    sound: "只播放铃声，不震动；要同时震动请选「铃声+震动」。",
     vibrate: "只震动，不播放铃声。",
     both: "时间到时同时播放铃声并震动。",
     silent: "只弹出提醒，不响铃也不震动。",
@@ -658,6 +658,15 @@
   function startVibration(patternName) {
     var conf = VIBRATION_PATTERNS[patternName] || VIBRATION_PATTERNS.normal;
     stopVibrationTimer();
+    var bridge = nativeBridge();
+    if (bridge && typeof bridge.startAlarmVibration === "function") {
+      try {
+        bridge.startAlarmVibration(patternName);
+        return;
+      } catch (err) {
+        /* fall through */
+      }
+    }
     var native = nativeVibrate(conf.pattern);
     if (!native) {
       if (!navigator.vibrate) return;
@@ -701,6 +710,14 @@
 
   function stopVibration() {
     stopVibrationTimer();
+    var bridge = nativeBridge();
+    if (bridge && typeof bridge.stopAlarmVibration === "function") {
+      try {
+        bridge.stopAlarmVibration();
+      } catch (err) {
+        /* ignore */
+      }
+    }
     nativeVibrate([0]);
     if (navigator.vibrate) {
       try {
@@ -1031,7 +1048,11 @@
       showAlarm(task || { id: info.id || "native", name: info.name || "任务" });
     }
     try {
-      bridge.stopAlarm();
+      if (typeof bridge.clearAlarmNotification === "function") {
+        bridge.clearAlarmNotification();
+      } else {
+        bridge.stopAlarm();
+      }
     } catch (err) {
       /* ignore */
     }

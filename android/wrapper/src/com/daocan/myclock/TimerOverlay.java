@@ -34,6 +34,7 @@ final class TimerOverlay {
     private WindowManager windowManager;
     private View root;
     private TextView nameView;
+    private TextView titleView;
     private Chronometer chrono;
     private TextView pausedTime;
     private Button pauseButton;
@@ -50,6 +51,7 @@ final class TimerOverlay {
     private String lastAccent = "";
     private String lastBg = "";
     private int lastOpacity = -1;
+    private boolean lastFinished = false;
 
     TimerOverlay(Context context, Listener listener) {
         this.context = context;
@@ -62,6 +64,7 @@ final class TimerOverlay {
 
     private void bindViews(View view) {
         nameView = view.findViewById(R.id.overlay_name);
+        titleView = view.findViewById(R.id.overlay_title);
         chrono = view.findViewById(R.id.overlay_chrono);
         pausedTime = view.findViewById(R.id.overlay_paused_time);
         pauseButton = view.findViewById(R.id.overlay_pause);
@@ -130,6 +133,7 @@ final class TimerOverlay {
             lastAccent = "";
             lastBg = "";
             lastOpacity = -1;
+            lastFinished = false;
         } catch (Exception e) {
             visible = false;
             root = null;
@@ -148,7 +152,8 @@ final class TimerOverlay {
             boolean showReset,
             String accentColor,
             String overlayBgColor,
-            int overlayOpacity) {
+            int overlayOpacity,
+            boolean finished) {
         if (!visible || root == null) return;
         long compareRemaining = running ? 0L : remainingMs;
         if (name.equals(lastName)
@@ -161,7 +166,8 @@ final class TimerOverlay {
                 && showReset == lastShowReset
                 && accentColor.equals(lastAccent)
                 && overlayBgColor.equals(lastBg)
-                && overlayOpacity == lastOpacity) {
+                && overlayOpacity == lastOpacity
+                && finished == lastFinished) {
             return;
         }
         lastName = name;
@@ -175,6 +181,7 @@ final class TimerOverlay {
         lastAccent = accentColor;
         lastBg = overlayBgColor;
         lastOpacity = overlayOpacity;
+        lastFinished = finished;
 
         nameView.setText(name);
         nameView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, Math.max(9, nameSize));
@@ -191,8 +198,21 @@ final class TimerOverlay {
         resetParams.height = buttonHeight;
         resetButton.setLayoutParams(resetParams);
         resetButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, buttonText);
-        resetButton.setVisibility(showReset ? View.VISIBLE : View.GONE);
         applyColors(accentColor, overlayBgColor, overlayOpacity);
+
+        titleView.setVisibility(finished ? View.VISIBLE : View.GONE);
+        if (finished) {
+            chrono.stop();
+            chrono.setVisibility(View.GONE);
+            pausedTime.setVisibility(View.GONE);
+            pauseButton.setText("知道了");
+            resetButton.setText("打开 App");
+            resetButton.setVisibility(View.VISIBLE);
+            return;
+        }
+
+        resetButton.setText("重置");
+        resetButton.setVisibility(showReset ? View.VISIBLE : View.GONE);
 
         if (running) {
             pausedTime.setVisibility(View.GONE);
@@ -225,6 +245,7 @@ final class TimerOverlay {
         boolean lightBg = luminance(bg) > 0.62f && opacity >= 55;
         int textColor = lightBg ? 0xFF111827 : 0xFFFFFFFF;
         nameView.setTextColor(textColor);
+        titleView.setTextColor(accent);
         resetButton.setTextColor(textColor);
         resetButton.setBackgroundTintList(
                 ColorStateList.valueOf(lightBg ? 0x22000000 : 0x33FFFFFF));

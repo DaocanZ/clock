@@ -16,6 +16,8 @@ public class TimerAlarmReceiver extends BroadcastReceiver {
         if (ACTION_STOP_ALARM.equals(action)) {
             Notifier.cancelAlarmNotification(context);
             TimerStore.clearPendingAlarm(context);
+            AlarmVibrator.stop(context);
+            context.stopService(new android.content.Intent(context, CountdownService.class));
             return;
         }
         if (ACTION_CANCEL_TIMER.equals(action)) {

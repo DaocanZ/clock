@@ -119,6 +119,16 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void startAlarmVibration(String pattern) {
+            AlarmVibrator.start(MainActivity.this, pattern, "both");
+        }
+
+        @JavascriptInterface
+        public void stopAlarmVibration() {
+            AlarmVibrator.stop(MainActivity.this);
+        }
+
+        @JavascriptInterface
         public void syncTimer(String json) {
             if (json == null || json.isEmpty()) {
                 TimerRuntime.clearState(MainActivity.this);
@@ -157,9 +167,16 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void stopAlarm() {
+        public void clearAlarmNotification() {
             Notifier.cancelAlarmNotification(MainActivity.this);
             TimerStore.clearPendingAlarm(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void stopAlarm() {
+            clearAlarmNotification();
+            AlarmVibrator.stop(MainActivity.this);
+            stopService(new Intent(MainActivity.this, CountdownService.class));
         }
 
         @JavascriptInterface

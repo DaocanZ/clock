@@ -23,6 +23,7 @@ public class CountdownService extends Service {
     public static final String ACTION_PAUSE = "com.daocan.myclock.PAUSE";
     public static final String ACTION_RESUME = "com.daocan.myclock.RESUME";
     public static final String ACTION_CANCEL = "com.daocan.myclock.CANCEL";
+    public static final String ACTION_FINISHED = "com.daocan.myclock.FINISHED";
 
     private Handler handler;
     private TimerOverlay overlay;
@@ -31,6 +32,11 @@ public class CountdownService extends Service {
         @Override
         public void run() {
             JSONObject state = TimerStore.load(CountdownService.this);
+            if (state.optBoolean("finished", false)) {
+                refreshOverlay(state);
+                handler.postDelayed(this, 1000L);
+                return;
+            }
             if (state.optString("id", "").isEmpty()) {
                 stopSelf();
                 return;
@@ -55,6 +61,10 @@ public class CountdownService extends Service {
             @Override
             public void onToggle() {
                 JSONObject state = TimerStore.load(CountdownService.this);
+                if (state.optBoolean("finished", false)) {
+                    dismissFinished();
+                    return;
+                }
                 if (state.optBoolean("running", false)) {
                     pauseTimer();
                 } else {
@@ -64,20 +74,17 @@ public class CountdownService extends Service {
 
             @Override
             public void onReset() {
+                JSONObject state = TimerStore.load(CountdownService.this);
+                if (state.optBoolean("finished", false)) {
+                    openApp();
+                    return;
+                }
                 resetTimer();
             }
 
             @Override
             public void onOpenApp() {
-                Intent intent = new Intent(CountdownService.this, MainActivity.class)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                                | Intent.FLAG_ACTIVITY_CLEAR_TOP
-                                | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-                try {
-                    startActivity(intent);
-                } catch (Exception e) {
-                    // ignore
-                }
+                openApp();
             }
         });
     }
@@ -86,6 +93,11 @@ public class CountdownService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         Notifier.createChannels(this);
         String action = intent == null ? null : intent.getAction();
+
+        if (ACTION_FINISHED.equals(action)) {
+            showFinished();
+            return START_STICKY;
+        }
 
         if (ACTION_SYNC.equals(action)) {
             String json = intent.getStringExtra("json");
@@ -123,6 +135,10 @@ public class CountdownService extends Service {
     }
 
     private void applyState(JSONObject state) {
+        if (state.optBoolean("finished", false)) {
+            showFinished();
+            return;
+        }
         String id = state.optString("id", "");
         if (id.isEmpty()) {
             TimerRuntime.clearState(this);
@@ -226,6 +242,41 @@ public class CountdownService extends Service {
         applyState(state);
     }
 
+    private void showFinished() {
+        JSONObject state = TimerStore.load(this);
+        if (!state.optBoolean("finished", false)) return;
+        String name = state.optString("name", "任务");
+        String mode = state.optString("alertMode", "both");
+        startForeground(
+                Notifier.ALARM_NOTIFICATION_ID,
+                Notifier.buildAlarm(this, name, mode, state.optInt("ringDuration", 0)));
+        Notifier.cancelTimerNotification(this);
+        AlarmVibrator.start(this, state.optString("vibratePattern", "normal"), mode);
+        startTicker();
+        refreshOverlay(state);
+    }
+
+    private void dismissFinished() {
+        TimerStore.clearPendingAlarm(this);
+        Notifier.cancelAlarmNotification(this);
+        AlarmVibrator.stop(this);
+        stopForeground(true);
+        stopSelf();
+    }
+
+    private void openApp() {
+        Intent intent = new Intent(this, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        | Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra("alarm", true);
+        try {
+            startActivity(intent);
+        } catch (Exception e) {
+            // ignore
+        }
+    }
+
     /** 只在 App 不在前台时显示顶部悬浮条；App 回到前台用应用内顶栏。 */
     private void refreshOverlay(JSONObject state) {
         if (overlay == null) return;
@@ -235,6 +286,24 @@ public class CountdownService extends Service {
         boolean show = !id.isEmpty() && enabled && canDraw && !MainActivity.isForeground;
         if (!show) {
             overlay.hide();
+            return;
+        }
+        boolean finished = state.optBoolean("finished", false);
+        if (finished) {
+            overlay.show();
+            overlay.update(
+                    state.optString("name", "任务"),
+                    false,
+                    0L,
+                    0L,
+                    state.optInt("nameSize", 14),
+                    state.optInt("timeSize", 24),
+                    state.optInt("buttonSize", 34),
+                    true,
+                    state.optString("accentColor", "#2f6bdf"),
+                    state.optString("overlayBgColor", "#1b2430"),
+                    state.optInt("overlayOpacity", 82),
+                    true);
             return;
         }
         boolean running = state.optBoolean("running", false);
@@ -254,7 +323,8 @@ public class CountdownService extends Service {
                 state.optBoolean("showReset", true),
                 state.optString("accentColor", "#2f6bdf"),
                 state.optString("overlayBgColor", "#1b2430"),
-                state.optInt("overlayOpacity", 82));
+                state.optInt("overlayOpacity", 82),
+                false);
     }
 
     private void startTicker() {
@@ -270,6 +340,7 @@ public class CountdownService extends Service {
     public void onDestroy() {
         cancelTicker();
         if (overlay != null) overlay.hide();
+        AlarmVibrator.stop(this);
         super.onDestroy();
     }
 

@@ -206,10 +206,8 @@ final class Notifier {
                 .build();
     }
 
-    static void postAlarm(Context context, String name, String mode, int ringDuration) {
+    static Notification buildAlarm(Context context, String name, String mode, int ringDuration) {
         createChannels(context);
-        NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (manager == null) return;
 
         String channel;
         if ("vibrate".equals(mode)) channel = CH_ALARM_VIBRATE;
@@ -252,7 +250,13 @@ final class Notifier {
         if (ringDuration != -1 && !"silent".equals(mode)) {
             notification.flags |= Notification.FLAG_INSISTENT;
         }
-        manager.notify(ALARM_NOTIFICATION_ID, notification);
+        return notification;
+    }
+
+    static void postAlarm(Context context, String name, String mode, int ringDuration) {
+        NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager == null) return;
+        manager.notify(ALARM_NOTIFICATION_ID, buildAlarm(context, name, mode, ringDuration));
     }
 
     static void cancelTimerNotification(Context context) {
