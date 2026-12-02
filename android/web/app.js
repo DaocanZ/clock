@@ -14,7 +14,10 @@
     topAutoShrink: true,
     topMinSize: 10,
     topMaxLines: 3,
-    topTimeSize: 25,
+    topTimeSize: 24,
+    topLayout: "stacked",
+    topButtonSize: 34,
+    topShowReset: true,
     showSubtitle: true,
     showProgress: true,
     timerNameSize: 16,
@@ -122,16 +125,19 @@
 
     s.volume = clamp(Math.round(Number(s.volume) / 5) * 5, 0, 100);
     s.ringDuration = [-1, 0, 20, 60].indexOf(Number(s.ringDuration)) >= 0 ? Number(s.ringDuration) : 0;
-    s.topNameSize = clamp(Math.round(Number(s.topNameSize) || 14), 9, 22);
-    s.topMinSize = clamp(Math.round(Number(s.topMinSize) || 9), 7, 16);
+    s.topNameSize = clamp(Math.round(Number(s.topNameSize) || 14), 9, 28);
+    s.topMinSize = clamp(Math.round(Number(s.topMinSize) || 10), 7, 20);
     if (s.topMinSize > s.topNameSize) s.topMinSize = s.topNameSize;
-    s.topMaxLines = clamp(Math.round(Number(s.topMaxLines) || 2), 1, 4);
-    s.topTimeSize = clamp(Math.round(Number(s.topTimeSize) || 25), 18, 36);
+    s.topMaxLines = clamp(Math.round(Number(s.topMaxLines) || 3), 1, 4);
+    s.topTimeSize = clamp(Math.round(Number(s.topTimeSize) || 24), 16, 48);
+    s.topButtonSize = clamp(Math.round(Number(s.topButtonSize) || 34), 28, 52);
+    if (["stacked", "inline"].indexOf(s.topLayout) < 0) s.topLayout = "stacked";
     s.timerNameSize = clamp(Math.round(Number(s.timerNameSize) || 16), 10, 28);
     s.timerDigitsSize = clamp(Math.round(Number(s.timerDigitsSize) || 56), 36, 88);
     s.alarmNameSize = clamp(Math.round(Number(s.alarmNameSize) || 19), 12, 30);
     [
       "topAutoShrink",
+      "topShowReset",
       "showSubtitle",
       "showProgress",
       "showRing",
@@ -153,7 +159,7 @@
     var lineHeight = Number(options.lineHeight) || 1.3;
 
     node.style.whiteSpace = "normal";
-    node.style.overflow = "hidden";
+    node.style.overflow = "visible";
     node.style.textOverflow = "clip";
     node.style.lineHeight = String(lineHeight);
     node.style.fontSize = base + "px";
@@ -726,6 +732,7 @@
 
     root.style.setProperty("--top-name-size", s.topNameSize + "px");
     root.style.setProperty("--top-time-size", s.topTimeSize + "px");
+    root.style.setProperty("--top-btn-size", s.topButtonSize + "px");
     root.style.setProperty("--timer-name-size", s.timerNameSize + "px");
     root.style.setProperty("--timer-digits-size", s.timerDigitsSize + "px");
     root.style.setProperty("--alarm-name-size", s.alarmNameSize + "px");
@@ -733,7 +740,10 @@
     if (el.topbar) {
       el.topbar.classList.toggle("no-subtitle", !s.showSubtitle);
       el.topbar.classList.toggle("no-progress", !s.showProgress);
+      el.topbar.classList.toggle("stacked", s.topLayout === "stacked");
+      el.topbar.classList.toggle("inline", s.topLayout !== "stacked");
     }
+    if (el.barReset) el.barReset.hidden = !s.topShowReset;
     if (el.ring) el.ring.classList.toggle("no-ring", !s.showRing);
     ringer.setVolume(s.volume);
 
@@ -757,6 +767,11 @@
       s.topMinSize,
       s.topMaxLines,
       s.topAutoShrink ? 1 : 0,
+      s.topTimeSize,
+      s.topButtonSize,
+      s.topLayout,
+      s.topShowReset ? 1 : 0,
+      s.showSubtitle ? 1 : 0,
       window.innerWidth,
     ].join("|");
     if (fitKeys.bar === key) return;
@@ -963,6 +978,8 @@
     var cls = barState(active);
     if (cls) classes.push(cls);
     if (timeText.length > 5) classes.push("long");
+    if (state.settings.topLayout === "inline") classes.push("inline");
+    else classes.push("stacked");
     if (!state.settings.showSubtitle) classes.push("no-subtitle");
     if (!state.settings.showProgress) classes.push("no-progress");
     el.topbar.className = classes.join(" ");
@@ -1651,11 +1668,14 @@
     setRange(el.topNameRange, el.topNameOut, s.topNameSize, "px");
     setRange(el.topMinRange, el.topMinOut, s.topMinSize, "px");
     setRange(el.topTimeRange, el.topTimeOut, s.topTimeSize, "px");
+    setRange(el.topButtonRange, el.topButtonOut, s.topButtonSize, "px");
     setRange(el.timerNameRange, el.timerNameOut, s.timerNameSize, "px");
     setRange(el.timerDigitsRange, el.timerDigitsOut, s.timerDigitsSize, "px");
     setRange(el.alarmNameRange, el.alarmNameOut, s.alarmNameSize, "px");
+    markSegmented(el.topLayoutSeg, "layout", s.topLayout);
     markSegmented(el.topLinesSeg, "lines", s.topMaxLines);
     el.topAutoShrink.checked = s.topAutoShrink;
+    el.topShowReset.checked = s.topShowReset;
     el.showSubtitleToggle.checked = s.showSubtitle;
     el.showProgressToggle.checked = s.showProgress;
     el.showRingToggle.checked = s.showRing;
@@ -1767,6 +1787,10 @@
     el.topAutoShrink = $("#topAutoShrink");
     el.topMinRange = $("#topMinRange");
     el.topMinOut = $("#topMinOut");
+    el.topLayoutSeg = $("#topLayoutSeg");
+    el.topButtonRange = $("#topButtonRange");
+    el.topButtonOut = $("#topButtonOut");
+    el.topShowReset = $("#showResetToggle");
     el.topLinesSeg = $("#topLinesSeg");
     el.topTimeRange = $("#topTimeRange");
     el.topTimeOut = $("#topTimeOut");
@@ -2040,14 +2064,16 @@
     bindRange(el.volumeRange, el.volumeOut, "volume", "%", 0, 100, function (value) {
       ringer.setVolume(value);
     });
-    bindRange(el.topNameRange, el.topNameOut, "topNameSize", "px", 9, 22);
-    bindRange(el.topMinRange, el.topMinOut, "topMinSize", "px", 7, 16);
-    bindRange(el.topTimeRange, el.topTimeOut, "topTimeSize", "px", 18, 36);
+    bindRange(el.topNameRange, el.topNameOut, "topNameSize", "px", 9, 28);
+    bindRange(el.topMinRange, el.topMinOut, "topMinSize", "px", 7, 20);
+    bindRange(el.topTimeRange, el.topTimeOut, "topTimeSize", "px", 16, 48);
+    bindRange(el.topButtonRange, el.topButtonOut, "topButtonSize", "px", 28, 52);
     bindRange(el.timerNameRange, el.timerNameOut, "timerNameSize", "px", 10, 28);
     bindRange(el.timerDigitsRange, el.timerDigitsOut, "timerDigitsSize", "px", 36, 88);
     bindRange(el.alarmNameRange, el.alarmNameOut, "alarmNameSize", "px", 12, 30);
 
     bindSwitch(el.topAutoShrink, "topAutoShrink");
+    bindSwitch(el.topShowReset, "topShowReset");
     bindSwitch(el.showSubtitleToggle, "showSubtitle");
     bindSwitch(el.showProgressToggle, "showProgress");
     bindSwitch(el.showRingToggle, "showRing");
@@ -2058,6 +2084,15 @@
       var btn = event.target.closest("button[data-lines]");
       if (!btn) return;
       state.settings.topMaxLines = Number(btn.dataset.lines);
+      save();
+      applySettingsUI();
+      haptic(6);
+    });
+
+    el.topLayoutSeg.addEventListener("click", function (event) {
+      var btn = event.target.closest("button[data-layout]");
+      if (!btn) return;
+      state.settings.topLayout = btn.dataset.layout;
       save();
       applySettingsUI();
       haptic(6);

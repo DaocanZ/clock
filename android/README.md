@@ -42,7 +42,7 @@ android/
 ├── serve.py                # 本地预览服务器
 ├── tests/
 │   ├── engine.test.mjs     # 15 项计时逻辑单测
-│   ├── ui.e2e.mjs          # 117 项真实浏览器 UI/交互测试 + 截图
+│   ├── ui.e2e.mjs          # 124 项真实浏览器 UI/交互测试 + 截图
 │   └── phone.html          # 模拟手机外框
 └── screenshots/            # 自动化生成的验收截图
 ```
@@ -51,7 +51,7 @@ android/
 
 ### 方式一：APK（推荐）
 
-构建产物：`android/dist/MyClock-1.2.2.apk`（约 230 KB，minSdk 24 / Android 7.0+）。
+构建产物：`android/dist/MyClock-1.2.3.apk`（约 230 KB，minSdk 24 / Android 7.0+）。
 
 1. 把 APK 传到手机（数据线 / 网盘 / 微信文件传输均可）；
 2. 点击安装，若提示「禁止安装未知来源」，在系统设置里允许对应应用安装；
@@ -88,7 +88,7 @@ powershell -ExecutionPolicy Bypass -File android\build-apk.ps1 -SdkDir D:\Androi
 1. 复制 `android/web` 到 APK 的 `assets/`；
 2. `javac` 编译 `wrapper/src`，`d8` 生成 `classes.dex`；
 3. `aapt2` 编译资源并链接 APK；
-4. 追加 dex、`zipalign`、用固定调试密钥签名，输出 `android/dist/MyClock-1.2.2.apk`；
+4. 追加 dex、`zipalign`、用固定调试密钥签名，输出 `android/dist/MyClock-1.2.3.apk`；
 5. 校验签名与 badging。
 
 ## 设置项一览
@@ -98,7 +98,7 @@ powershell -ExecutionPolicy Bypass -File android\build-apk.ps1 -SdkDir D:\Androi
 | 提醒方式 | 铃声 / 仅震动 / 铃声+震动 / 静音 |
 | 铃声 | 经典 / 清脆 / 低沉 / 自定义本地音频、音量、一直响 / 20 秒 / 只响一次、试听 |
 | 震动 | 轻柔 / 标准 / 强烈、试听 |
-| 顶部倒计时条 | 任务字号 9~22px、自动缩小开关、最小字号 7~16px、最多 1~4 行、时间字号 18~36px、状态副标题开关、进度线开关 |
+| 顶部倒计时条 | 布局（两行·任务名独占 / 单行·紧凑）、任务字号 9~28px、自动缩小开关、最小字号 7~20px、最多 1~4 行、时间字号 16~48px、暂停/重置按钮与图标 28~52px、重置按钮开关、状态副标题开关、进度线开关 |
 | 计时页 | 任务字号 10~28px、数字字号 36~88px、圆环开关 |
 | 提醒弹窗 | 任务字号 12~30px、完成后弹出统计开关 |
 | 通用 | 跟随系统 / 浅色 / 深色、屏幕常亮、系统通知 |
@@ -110,7 +110,7 @@ powershell -ExecutionPolicy Bypass -File android\build-apk.ps1 -SdkDir D:\Androi
 # 纯逻辑单测（不需要浏览器）
 node android/tests/engine.test.mjs
 
-# 真实浏览器 UI 模拟测试：412×915 安卓视口，117 项检查 + 17 张截图
+# 真实浏览器 UI 模拟测试：412×915 安卓视口，124 项检查 + 17 张截图
 node android/tests/ui.e2e.mjs
 ```
 

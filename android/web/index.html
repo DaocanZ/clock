@@ -35,7 +35,7 @@
   <symbol id="i-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></symbol>
 </svg>
 
-<header class="topbar" id="topbar">
+<header class="topbar stacked" id="topbar">
   <div class="topbar-inner">
     <button class="bar-meta" id="barMeta" type="button" aria-label="查看计时">
       <span class="dot" id="barDot" aria-hidden="true"></span>
@@ -182,10 +182,15 @@
 
     <div class="group">
       <div class="group-title">顶部倒计时条</div>
+      <div class="field-label compact">布局</div>
+      <div class="segmented two" id="topLayoutSeg" role="radiogroup" aria-label="顶部条布局">
+        <button type="button" data-layout="stacked" role="radio">两行 · 任务名独占</button>
+        <button type="button" data-layout="inline" role="radio">单行 · 紧凑</button>
+      </div>
       <div class="slider-row">
         <label for="topNameRange">任务文字大小</label>
         <output id="topNameOut">14px</output>
-        <input type="range" id="topNameRange" min="9" max="22" step="1" value="14">
+        <input type="range" id="topNameRange" min="9" max="28" step="1" value="14">
       </div>
       <label class="row compact">
         <span class="row-text"><span class="row-label">任务名自动缩小</span><span class="row-sub">太长时按比例缩小字号，保证完整显示</span></span>
@@ -194,7 +199,7 @@
       <div class="slider-row">
         <label for="topMinRange">最小字号</label>
         <output id="topMinOut">10px</output>
-        <input type="range" id="topMinRange" min="7" max="16" step="1" value="10">
+        <input type="range" id="topMinRange" min="7" max="20" step="1" value="10">
       </div>
       <div class="field-label compact">任务名最多行数</div>
       <div class="segmented" id="topLinesSeg" role="radiogroup" aria-label="任务名最多行数">
@@ -205,9 +210,18 @@
       </div>
       <div class="slider-row">
         <label for="topTimeRange">时间数字大小</label>
-        <output id="topTimeOut">25px</output>
-        <input type="range" id="topTimeRange" min="18" max="36" step="1" value="25">
+        <output id="topTimeOut">24px</output>
+        <input type="range" id="topTimeRange" min="16" max="48" step="1" value="24">
       </div>
+      <div class="slider-row">
+        <label for="topButtonRange">暂停/重置按钮大小</label>
+        <output id="topButtonOut">34px</output>
+        <input type="range" id="topButtonRange" min="28" max="52" step="2" value="34">
+      </div>
+      <label class="row compact">
+        <span class="row-text"><span class="row-label">显示重置按钮</span><span class="row-sub">关闭后只保留暂停/继续按钮</span></span>
+        <input class="switch" type="checkbox" id="showResetToggle">
+      </label>
       <label class="row compact">
         <span class="row-text"><span class="row-label">显示状态副标题</span><span class="row-sub">进行中 / 已暂停 / 每轮时长</span></span>
         <input class="switch" type="checkbox" id="showSubtitleToggle">
@@ -290,7 +304,7 @@
       </button>
       <div class="row">
         <span class="row-icon"><svg class="icon"><use href="#i-timer"></use></svg></span>
-        <span class="row-text"><span class="row-label">版本</span><span class="row-sub">我的时钟 Android · 1.2.2</span></span>
+        <span class="row-text"><span class="row-label">版本</span><span class="row-sub">我的时钟 Android · 1.2.3</span></span>
       </div>
     </div>
 

@@ -307,7 +307,7 @@ async function main() {
       };
     })()`);
     check("412×915 安卓视口", geo.viewportW === 412 && geo.viewportH === 915, `实际 ${geo.viewportW}×${geo.viewportH}`);
-    check("顶部条高度 52~70px", geo.height >= 52 && geo.height <= 70, `实际 ${geo.height.toFixed(1)}px`);
+    check("顶部条高度 70~130px（两行）", geo.height >= 70 && geo.height <= 130, `实际 ${geo.height.toFixed(1)}px`);
     check("倒计时字号 ≥ 20px", geo.fontSize >= 20, `实际 ${geo.fontSize}px`);
     check("顶部条显示进行中任务", geo.name === "写周报", geo.name);
     check("倒计时格式 MM:SS", /^\d{2}:\d{2}$/.test(geo.text), geo.text);
@@ -583,6 +583,40 @@ async function main() {
       )
     );
 
+    console.log("\n— 顶部条布局与按钮大小 —");
+    check("默认两行布局", await evalJs(`__clock.state.settings.topLayout === 'stacked' && document.querySelector('.topbar').classList.contains('stacked')`));
+    const stackedWidth = await evalJs(`document.querySelector('#barMeta').getBoundingClientRect().width`);
+    check("两行布局任务名占满整行", stackedWidth > 360, `${stackedWidth.toFixed(0)}px`);
+    await evalJs(`document.querySelector('[data-layout="inline"]').click()`);
+    await sleep(350);
+    check("可切换为单行紧凑", await evalJs(`__clock.state.settings.topLayout === 'inline' && document.querySelector('.topbar').classList.contains('inline')`));
+    await evalJs(`document.querySelector('[data-layout="stacked"]').click()`);
+    await sleep(350);
+    check("可切回两行布局", await evalJs(`__clock.state.settings.topLayout === 'stacked'`));
+
+    await evalJs(`(() => {
+      const input = document.querySelector('#topButtonRange');
+      input.value = '48';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await sleep(350);
+    check("按钮/图标大小可调", Math.abs((await evalJs(`document.querySelector('#barToggle').getBoundingClientRect().width`)) - 48) < 1);
+    await evalJs(`(() => {
+      const input = document.querySelector('#topButtonRange');
+      input.value = '34';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await sleep(300);
+
+    await evalJs(`document.querySelector('#showResetToggle').click()`);
+    await sleep(250);
+    check("可隐藏重置按钮", await evalJs(`document.querySelector('#barReset').hidden === true`));
+    await evalJs(`document.querySelector('#showResetToggle').click()`);
+    await sleep(250);
+    check("可恢复重置按钮", await evalJs(`document.querySelector('#barReset').hidden === false`));
+
     console.log("\n— 刷新恢复 —");
     await navigate(base + "/web/index.html");
     check("刷新后任务保留", (await evalJs(`__clock.state.tasks.length`)) === 5);
@@ -673,10 +707,10 @@ async function main() {
     check("计时页任务胶囊不使用省略号", chipFit.overflow !== "ellipsis", chipFit.overflow);
     await shot("10-long-name.png");
 
-    // 把“最多行数”调到 2 行，应该进一步缩小字号但仍完整显示
+    // 把“最多行数”调到 1 行，应进一步缩小字号但仍完整显示
     await evalJs(`document.querySelector('.tab[data-view="settings"]').click()`);
     await sleep(250);
-    await evalJs(`document.querySelector('[data-lines="2"]').click()`);
+    await evalJs(`document.querySelector('[data-lines="1"]').click()`);
     await sleep(400);
     await evalJs(`document.querySelector('.tab[data-view="timer"]').click()`);
     await sleep(500);
@@ -691,8 +725,8 @@ async function main() {
         maxLines: __clock.state.settings.topMaxLines,
       };
     })()`);
-    check("2 行模式下进一步自动缩小", shrunk.font < fit.barFont && shrunk.font >= 9.5, `${fit.barFont}px → ${shrunk.font}px`);
-    check("2 行模式仍完整显示", shrunk.text === longName && shrunk.scrollW <= shrunk.clientW + 1);
+    check("1 行模式下进一步自动缩小", shrunk.font < fit.barFont && shrunk.font >= 9.5, `${fit.barFont}px → ${shrunk.font}px`);
+    check("1 行模式仍完整显示", shrunk.text === longName && shrunk.scrollW <= shrunk.clientW + 1);
     await evalJs(`document.querySelector('.tab[data-view="settings"]').click()`);
     await sleep(200);
     await evalJs(`document.querySelector('[data-lines="3"]').click()`);
@@ -966,7 +1000,7 @@ async function main() {
     })()`);
     check("360px 窄屏无横向溢出", narrow.scrollW <= 360 && narrow.innerScroll <= narrow.innerClient + 1,
       `scrollW=${narrow.scrollW}, barScroll=${narrow.innerScroll}/${narrow.innerClient}`);
-    check("窄屏顶部条仍不超过 70px", narrow.barH <= 70, `${narrow.barH.toFixed(1)}px`);
+    check("窄屏顶部条仍不超过 130px", narrow.barH <= 130, `${narrow.barH.toFixed(1)}px`);
     check("窄屏倒计时清晰", /^\d{2}:\d{2}$/.test(narrow.time), narrow.time);
     await shot("08-narrow.png");
 
