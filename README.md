@@ -79,15 +79,16 @@ build.bat
 
 - **完整显示任务名**：不省略、不截断；太长时按比例自动缩小（默认 3 行，可设置 1~4 行 / 最小字号 / 是否自动缩小），缩到最小仍放不下就长高顶部条。
 - **提醒方式**：铃声 / 仅震动 / 铃声+震动 / 静音；内置 3 种铃声 + 本地音频文件、音量、响铃时长，震动强度可调。
+- **手机倒计时能力**：APK 有前台服务，锁屏/切后台时通知栏常驻倒计时，可暂停/继续/取消；到点响铃/震动/全屏提醒，AlarmManager 兜底进程被杀。
 - **大量显示设置**：顶部任务字号、最小字号、行数、时间字号、副标题/进度线开关；计时页任务/数字字号、圆环开关；闹钟字号；深色模式；完成统计开关等。
-- **安装**：使用 `android/dist/MyClock-1.1.0.apk`（约 205 KB，Android 7.0+）。构建产物不提交，仓库内执行 `android\build-apk.bat` 或：
+- **安装**：使用 `android/dist/MyClock-1.2.0.apk`（约 225 KB，Android 7.0+）。构建产物不提交，仓库内执行 `android\build-apk.bat` 或：
 
   ```powershell
   powershell -ExecutionPolicy Bypass -File android\build-apk.ps1 -SdkDir D:\Android\Sdk
   ```
 
 - **手机/浏览器预览**：`python android/serve.py`，电脑打开 `http://127.0.0.1:8000/web/index.html`；手机访问同一局域网的电脑 IP。想作为 PWA 安装需部署到 HTTPS 静态站点。
-- **测试**：`node android/tests/engine.test.mjs`（15 项计时逻辑）、`node android/tests/ui.e2e.mjs`（83 项安卓视口 UI/交互测试 + 截图）。
+- **测试**：`node android/tests/engine.test.mjs`（15 项计时逻辑）、`node android/tests/ui.e2e.mjs`（93 项安卓视口 UI/交互 + 原生桥模拟测试）。
 - **效果图**：`android/screenshots/`（`07-phone-frame.png` 为手机外框模拟图，`10-long-name.png` 为超长任务名完整显示）。
 - 详细说明、设置项、目录结构与已知限制见 [android/README.md](android/README.md)。
 

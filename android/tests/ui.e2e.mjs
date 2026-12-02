@@ -8,6 +8,7 @@
  *  - 铃声 / 仅震动 / 两者 / 静音四种提醒方式、本地自定义铃声
  *  - 超长任务名在顶部条 / 计时页 / 闹钟里完整显示并自动缩放
  *  - 字号滑杆、深色主题、设置刷新恢复、360px 窄屏
+ *  - 模拟 AndroidBridge：后台通知同步、通知栏暂停/取消回传、到点补弹
  *  - 输出 13 张效果截图（含模拟手机外框）
  *
  * 用法：node android/tests/ui.e2e.mjs
@@ -709,6 +710,91 @@ async function main() {
     await shot("11-alarm-long.png");
     await evalJs(`__clock.dismissAlarm()`);
     await sleep(350);
+
+    console.log("\n— 原生后台倒计时桥（模拟 AndroidBridge） —");
+    await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `
+        window.__nativeSyncs = [];
+        window.__nativePerm = false;
+        window.__nativeStop = 0;
+        window.__nativeStateJson = "";
+        window.__nativePending = "";
+        window.AndroidBridge = {
+          vibrate: function () {},
+          syncTimer: function (json) { window.__nativeSyncs.push(json); },
+          getTimerState: function () { return window.__nativeStateJson; },
+          consumePendingAlarm: function () {
+            var value = window.__nativePending;
+            window.__nativePending = "";
+            return value;
+          },
+          stopAlarm: function () { window.__nativeStop++; },
+          requestNotificationPermission: function () { window.__nativePerm = true; }
+        };
+      `,
+    });
+    await navigate(base + "/web/index.html?demo=1");
+    const firstSync = await evalJs(`(() => {
+      const list = window.__nativeSyncs || [];
+      const last = list.length ? JSON.parse(list[list.length - 1]) : null;
+      return { count: list.length, last: last };
+    })()`);
+    check("启动时同步倒计时给原生", firstSync.count > 0 && !!firstSync.last, `syncs=${firstSync.count}`);
+    check(
+      "同步内容包含任务名/结束时间/提醒方式",
+      firstSync.last.id ===
+        (await evalJs(`__clock.state.tasks.find((t) => t.running).id`)) &&
+        firstSync.last.running === true &&
+        firstSync.last.endAt > Date.now() &&
+        firstSync.last.name === "写周报" &&
+        firstSync.last.alertMode === "both"
+    );
+    check("启动时已有倒计时会请求通知权限", (await evalJs(`window.__nativePerm`)) === true);
+
+    await evalJs(`document.querySelector('#barToggle').click()`);
+    await sleep(350);
+    const pausedSync = await evalJs(`(() => {
+      const list = window.__nativeSyncs || [];
+      return list.length ? JSON.parse(list[list.length - 1]) : null;
+    })()`);
+    check("暂停后同步“已暂停”状态", pausedSync && pausedSync.running === false && pausedSync.remainingMs > 0);
+
+    const taskId = firstSync.last.id;
+    const now = Date.now();
+    await evalJs(`window.__nativeStateJson = JSON.stringify({ id: ${JSON.stringify(taskId)}, running: true, endAt: ${now + 60000}, remainingMs: 60000, alertMode: 'both' })`);
+    await evalJs(`window.__onAndroidResume()`);
+    await sleep(400);
+    check("回到 App 时恢复原生运行状态", await evalJs(`__clock.state.tasks.find((t) => t.id === ${JSON.stringify(taskId)}).running === true`));
+
+    await evalJs(`window.__nativeStateJson = JSON.stringify({ id: ${JSON.stringify(taskId)}, running: false, endAt: 0, remainingMs: 42000 })`);
+    await evalJs(`window.__onAndroidResume()`);
+    await sleep(400);
+    const restoredPaused = await evalJs(`__clock.state.tasks.find((t) => t.id === ${JSON.stringify(taskId)}).remainingMs`);
+    check("回到 App 时恢复原生暂停状态", restoredPaused === 42000, `${restoredPaused}ms`);
+
+    const pendingTask = await evalJs(`(() => {
+      const task = __clock.state.tasks.find((t) => t.name === '整理会议纪要');
+      window.__nativePending = JSON.stringify({ id: task.id, name: task.name });
+      window.__onAndroidResume();
+      return task.name;
+    })()`);
+    await sleep(500);
+    check("后台到点提醒回到 App 后补弹", await evalJs(`document.querySelector('#alarm').hidden === false`));
+    check("补弹闹钟显示任务名", (await evalJs(`document.querySelector('#alarmTask').textContent`)) === pendingTask);
+    check("补弹时取消系统通知", (await evalJs(`window.__nativeStop`)) > 0);
+    await evalJs(`document.querySelector('#alarmOk').click()`);
+    await sleep(300);
+
+    await evalJs(`window.__nativeStateJson = JSON.stringify({ id: "", cancelledId: ${JSON.stringify(taskId)} })`);
+    await evalJs(`window.__onAndroidResume()`);
+    await sleep(400);
+    check(
+      "通知栏取消后任务结束",
+      await evalJs(`(() => {
+        const t = __clock.state.tasks.find((x) => x.id === ${JSON.stringify(taskId)});
+        return t.running === false && t.remainingMs === 0;
+      })()`)
+    );
 
     console.log("\n— 360px 窄屏适配 —");
     await cdp.send("Emulation.setDeviceMetricsOverride", {

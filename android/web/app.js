@@ -70,6 +70,9 @@
   var deferredPrompt = null;
   var deleteConfirm = null;
   var fitKeys = { bar: "", timer: "" };
+  var lastNativePayload = "";
+  var nativePermissionAsked = false;
+  var booted = false;
 
   /* ------------------------------------------------------------
      工具
@@ -792,6 +795,148 @@
   }
 
   /* ------------------------------------------------------------
+     原生后台倒计时（APK 专用）
+     ------------------------------------------------------------ */
+  function nativeBridge() {
+    return window.AndroidBridge || null;
+  }
+
+  function ensureNativeNotificationPermission() {
+    var bridge = nativeBridge();
+    if (!bridge || typeof bridge.requestNotificationPermission !== "function") return;
+    if (nativePermissionAsked) return;
+    nativePermissionAsked = true;
+    try {
+      bridge.requestNotificationPermission();
+    } catch (err) {
+      /* ignore */
+    }
+  }
+
+  /** 把顶部条当前倒计时同步到原生前台服务（通知栏倒计时/锁屏兜底）。 */
+  function syncNativeTimer(force) {
+    if (!booted) return;
+    var bridge = nativeBridge();
+    if (!bridge || typeof bridge.syncTimer !== "function") return;
+    var active = E.activeTask(state.tasks, state.selectedId);
+    var paused =
+      !!active &&
+      !active.running &&
+      active.remainingMs > 0 &&
+      active.remainingMs < active.roundSeconds * 1000;
+    var payload = "";
+    if (active && (active.running || paused)) {
+      payload = JSON.stringify({
+        id: active.id,
+        name: active.name,
+        endAt: active.running ? active.endAt : 0,
+        remainingMs: active.running ? 0 : Math.round(active.remainingMs),
+        running: !!active.running,
+        alertMode: state.settings.alertMode,
+        volume: state.settings.volume,
+        vibratePattern: state.settings.vibratePattern,
+        ringDuration: state.settings.ringDuration,
+      });
+    }
+    if (!force && payload === lastNativePayload) return;
+    lastNativePayload = payload;
+    try {
+      bridge.syncTimer(payload);
+    } catch (err) {
+      /* ignore */
+    }
+  }
+
+  /** 从通知栏暂停/继续/取消后，回到 App 时用原生状态校正网页状态。 */
+  function applyNativeState() {
+    var bridge = nativeBridge();
+    if (!bridge || typeof bridge.getTimerState !== "function") return;
+    var raw = "";
+    try {
+      raw = bridge.getTimerState();
+    } catch (err) {
+      return;
+    }
+    if (!raw) return;
+    var stateNative;
+    try {
+      stateNative = JSON.parse(raw);
+    } catch (err) {
+      return;
+    }
+    if (stateNative.cancelledId) {
+      var cancelled = findTask(stateNative.cancelledId);
+      if (cancelled) {
+        cancelled.running = false;
+        cancelled.remainingMs = 0;
+        cancelled.endAt = 0;
+        save();
+        toast("通知栏已取消倒计时");
+      }
+    }
+    if (!stateNative.id) {
+      updateAll();
+      return;
+    }
+    var task = findTask(stateNative.id);
+    if (!task) return;
+    if (stateNative.running && stateNative.endAt > 0) {
+      task.running = true;
+      task.endAt = stateNative.endAt;
+      task.remainingMs = Math.max(0, stateNative.endAt - Date.now());
+    } else if (stateNative.remainingMs > 0) {
+      task.running = false;
+      task.endAt = 0;
+      task.remainingMs = stateNative.remainingMs;
+    } else {
+      task.running = false;
+      task.endAt = 0;
+      task.remainingMs = 0;
+    }
+    save();
+    updateAll();
+  }
+
+  /** 后台到点后，原生通知里记录了待处理提醒；打开 App 时补弹闹钟。 */
+  function consumeNativeAlarm() {
+    var bridge = nativeBridge();
+    if (!bridge || typeof bridge.consumePendingAlarm !== "function") return false;
+    var raw = "";
+    try {
+      raw = bridge.consumePendingAlarm();
+    } catch (err) {
+      return false;
+    }
+    if (!raw) return false;
+    var info;
+    try {
+      info = JSON.parse(raw);
+    } catch (err) {
+      return false;
+    }
+    if (!info.id && !info.name) return false;
+    var task = findTask(info.id);
+    if (task) {
+      task.running = false;
+      task.remainingMs = 0;
+      task.endAt = 0;
+      save();
+      renderTasks();
+      renderChips();
+      updateAll();
+    }
+    if (el.alarm.hidden) {
+      showAlarm(task || { id: info.id || "native", name: info.name || "任务" });
+    }
+    try {
+      bridge.stopAlarm();
+    } catch (err) {
+      /* ignore */
+    }
+    return true;
+  }
+
+  /* ------------------------------------------------------------
      顶部常驻条
      ------------------------------------------------------------ */
   function barState(task) {
@@ -1062,6 +1207,7 @@
         return;
       }
       E.startTask(task, Date.now());
+      ensureNativeNotificationPermission();
       haptic(12);
       if (task.remainingMs === task.roundSeconds * 1000) toast("开始倒计时");
     }
@@ -1437,6 +1583,14 @@
     ringer.stop();
     stopVibration();
     if (state.lastAlert) state.lastAlert.active = false;
+    var bridge = nativeBridge();
+    if (bridge && typeof bridge.stopAlarm === "function") {
+      try {
+        bridge.stopAlarm();
+      } catch (err) {
+        /* ignore */
+      }
+    }
     document.body.classList.remove("alarm-open");
     el.alarm.hidden = true;
     var task = state.alarmTaskId ? findTask(state.alarmTaskId) : null;
@@ -1528,6 +1682,7 @@
       el.notifySub.textContent = "开启后会在通知栏提示（需授权）";
     }
     applyAppearance(true);
+    syncNativeTimer(true);
   }
 
   /* ------------------------------------------------------------
@@ -1538,6 +1693,7 @@
     state.tasks.forEach(updateCard);
     updateTimerView();
     if (state.sheetTaskId) updateSheetLive();
+    syncNativeTimer(false);
   }
 
   function tick() {
@@ -2031,6 +2187,13 @@
     }
     if (state.selectedId && !findTask(state.selectedId)) state.selectedId = null;
     if (!state.selectedId && state.tasks.length) state.selectedId = state.tasks[0].id;
+    if (
+      state.tasks.some(function (t) {
+        return t.running;
+      })
+    ) {
+      ensureNativeNotificationPermission();
+    }
 
     renderTasks();
     renderChips();
@@ -2042,6 +2205,9 @@
     el.ringFill.style.strokeDasharray = String(RING_C);
     el.ringFill.style.strokeDashoffset = String(RING_C);
     updateAll();
+    // 进程被系统杀掉后重新打开：先让原生状态（暂停/取消/到点）覆盖本地缓存，再开始同步
+    applyNativeState();
+    booted = true;
     setView("list");
     var hashView = String(location.hash || "").replace("#", "");
     if (hashView === "timer" || hashView === "settings" || hashView === "list") {
@@ -2050,6 +2216,8 @@
     tick();
     tickTimer = setInterval(tick, 200);
     syncWakeLock();
+    consumeNativeAlarm();
+    syncNativeTimer(true);
     registerServiceWorker();
   }
 
@@ -2119,9 +2287,13 @@
   };
   window.__onAndroidPause = function () {
     save();
+    syncNativeTimer(true);
   };
   window.__onAndroidResume = function () {
+    applyNativeState();
     tick();
+    consumeNativeAlarm();
+    syncNativeTimer(true);
     syncWakeLock();
   };
 

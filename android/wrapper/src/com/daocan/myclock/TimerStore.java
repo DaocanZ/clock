@@ -1,0 +1,159 @@
+package com.daocan.myclock;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import org.json.JSONObject;
+
+/**
+ * 原生倒计时状态（只跟踪顶部条当前显示的这一个倒计时）。
+ * 存在 SharedPreferences 里，进程被杀后通知/闹钟仍能恢复。
+ */
+final class TimerStore {
+    private static final String PREFS = "myclock_timer";
+    private static final String KEY_ID = "id";
+    private static final String KEY_NAME = "name";
+    private static final String KEY_END = "end_at";
+    private static final String KEY_REMAINING = "remaining_ms";
+    private static final String KEY_RUNNING = "running";
+    private static final String KEY_MODE = "alert_mode";
+    private static final String KEY_VOLUME = "volume";
+    private static final String KEY_VIBRATE = "vibrate_pattern";
+    private static final String KEY_RING = "ring_duration";
+    private static final String KEY_CANCELLED = "cancelled_id";
+    private static final String KEY_PENDING_ID = "pending_id";
+    private static final String KEY_PENDING_NAME = "pending_name";
+
+    private TimerStore() {}
+
+    private static SharedPreferences prefs(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    static JSONObject load(Context context) {
+        SharedPreferences p = prefs(context);
+        JSONObject state = new JSONObject();
+        try {
+            state.put("id", p.getString(KEY_ID, ""));
+            state.put("name", p.getString(KEY_NAME, ""));
+            state.put("endAt", p.getLong(KEY_END, 0L));
+            state.put("remainingMs", p.getLong(KEY_REMAINING, 0L));
+            state.put("running", p.getBoolean(KEY_RUNNING, false));
+            state.put("alertMode", p.getString(KEY_MODE, "both"));
+            state.put("volume", p.getInt(KEY_VOLUME, 70));
+            state.put("vibratePattern", p.getString(KEY_VIBRATE, "normal"));
+            state.put("ringDuration", p.getInt(KEY_RING, 0));
+            state.put("cancelledId", p.getString(KEY_CANCELLED, ""));
+        } catch (Exception e) {
+            // JSONObject.put 不会失败，这里只是兜底
+        }
+        return state;
+    }
+
+    static void save(Context context, JSONObject state) {
+        prefs(context)
+                .edit()
+                .putString(KEY_ID, state.optString("id", ""))
+                .putString(KEY_NAME, state.optString("name", ""))
+                .putLong(KEY_END, state.optLong("endAt", 0L))
+                .putLong(KEY_REMAINING, state.optLong("remainingMs", 0L))
+                .putBoolean(KEY_RUNNING, state.optBoolean("running", false))
+                .putString(KEY_MODE, state.optString("alertMode", "both"))
+                .putInt(KEY_VOLUME, state.optInt("volume", 70))
+                .putString(KEY_VIBRATE, state.optString("vibratePattern", "normal"))
+                .putInt(KEY_RING, state.optInt("ringDuration", 0))
+                .putBoolean(KEY_RUNNING, state.optBoolean("running", false))
+                .apply();
+    }
+
+    static void updateFromService(Context context, String name, long endAt, long remainingMs, boolean running) {
+        JSONObject state = load(context);
+        try {
+            state.put("name", name);
+            state.put("endAt", endAt);
+            state.put("remainingMs", remainingMs);
+            state.put("running", running);
+        } catch (Exception e) {
+            // ignore
+        }
+        save(context, state);
+    }
+
+    static void markFinished(Context context) {
+        JSONObject state = load(context);
+        try {
+            state.put("running", false);
+            state.put("endAt", 0L);
+            state.put("remainingMs", 0L);
+        } catch (Exception e) {
+            // ignore
+        }
+        save(context, state);
+    }
+
+    static void clearTimer(Context context) {
+        prefs(context)
+                .edit()
+                .remove(KEY_ID)
+                .remove(KEY_NAME)
+                .remove(KEY_END)
+                .remove(KEY_REMAINING)
+                .remove(KEY_RUNNING)
+                .remove(KEY_MODE)
+                .remove(KEY_VOLUME)
+                .remove(KEY_VIBRATE)
+                .remove(KEY_RING)
+                .apply();
+    }
+
+    static void clearAll(Context context) {
+        prefs(context).edit().clear().apply();
+    }
+
+    static void setCancelled(Context context, String id) {
+        prefs(context).edit().putString(KEY_CANCELLED, id == null ? "" : id).apply();
+    }
+
+    static void setPendingAlarm(Context context, String id, String name) {
+        prefs(context)
+                .edit()
+                .putString(KEY_PENDING_ID, id == null ? "" : id)
+                .putString(KEY_PENDING_NAME, name == null ? "" : name)
+                .apply();
+    }
+
+    static void clearPendingAlarm(Context context) {
+        prefs(context)
+                .edit()
+                .remove(KEY_PENDING_ID)
+                .remove(KEY_PENDING_NAME)
+                .apply();
+    }
+
+    /** 给 JS 的当前状态；顺带清掉一次性的 cancelled 标记。 */
+    static String stateJson(Context context) {
+        JSONObject state = load(context);
+        SharedPreferences p = prefs(context);
+        String cancelled = p.getString(KEY_CANCELLED, "");
+        if (!cancelled.isEmpty()) {
+            p.edit().putString(KEY_CANCELLED, "").apply();
+        }
+        return state.toString();
+    }
+
+    static String consumePendingAlarm(Context context) {
+        SharedPreferences p = prefs(context);
+        String id = p.getString(KEY_PENDING_ID, "");
+        String name = p.getString(KEY_PENDING_NAME, "");
+        if (id.isEmpty() && name.isEmpty()) return "";
+        p.edit().remove(KEY_PENDING_ID).remove(KEY_PENDING_NAME).apply();
+        JSONObject out = new JSONObject();
+        try {
+            out.put("id", id);
+            out.put("name", name);
+        } catch (Exception e) {
+            // ignore
+        }
+        return out.toString();
+    }
+}

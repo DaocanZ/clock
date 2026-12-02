@@ -1,9 +1,11 @@
 package com.daocan.myclock;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -29,6 +31,10 @@ public class MainActivity extends Activity {
     private static final String START_URL = "file:///android_asset/index.html";
     private static final int BG_COLOR = 0xFFF5F7FB;
     private static final int REQUEST_FILE_CHOOSER = 1001;
+    private static final int REQUEST_NOTIFICATIONS = 1002;
+
+    /** 供后台服务/闹钟判断：应用是否在前台（前台时由网页自己响铃）。 */
+    static volatile boolean isForeground = false;
 
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
@@ -37,6 +43,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        if (getIntent() != null && getIntent().getBooleanExtra("alarm", false)) {
+            showOverLockScreen();
+        }
 
         Window window = getWindow();
         window.setStatusBarColor(BG_COLOR);
@@ -83,7 +93,7 @@ public class MainActivity extends Activity {
         webView.loadUrl(START_URL);
     }
 
-    /** WebView 里的震动桥：navigator.vibrate 不可用时仍能实现“仅震动”。 */
+    /** WebView 与原生倒计时/震动之间的桥。 */
     private class NativeBridge {
         @JavascriptInterface
         public void vibrate(String csv) {
@@ -105,6 +115,66 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 // 忽略震动失败
             }
+        }
+
+        @JavascriptInterface
+        public void syncTimer(String json) {
+            if (json == null || json.isEmpty()) {
+                TimerRuntime.clearState(MainActivity.this);
+                return;
+            }
+            Intent intent = new Intent(MainActivity.this, CountdownService.class)
+                    .setAction(CountdownService.ACTION_SYNC)
+                    .putExtra("json", json);
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isForeground) {
+                    startForegroundService(intent);
+                } else {
+                    startService(intent);
+                }
+            } catch (Exception e) {
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        startForegroundService(intent);
+                    } else {
+                        startService(intent);
+                    }
+                } catch (Exception ignored) {
+                    // 后台限制时，之前已经启动的前台服务仍会继续
+                }
+            }
+        }
+
+        @JavascriptInterface
+        public String getTimerState() {
+            return TimerStore.stateJson(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public String consumePendingAlarm() {
+            return TimerStore.consumePendingAlarm(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void stopAlarm() {
+            Notifier.cancelAlarmNotification(MainActivity.this);
+            TimerStore.clearPendingAlarm(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void requestNotificationPermission() {
+            if (Build.VERSION.SDK_INT < 33
+                    || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                            == PackageManager.PERMISSION_GRANTED) {
+                return;
+            }
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    requestPermissions(
+                            new String[] { Manifest.permission.POST_NOTIFICATIONS }, REQUEST_NOTIFICATIONS);
+                }
+            });
         }
     }
 
@@ -153,7 +223,18 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        isForeground = true;
+        if (webView != null) {
+            webView.onResume();
+            webView.evaluateJavascript("window.__onAndroidResume && window.__onAndroidResume()", null);
+        }
+    }
+
+    @Override
     protected void onPause() {
+        isForeground = false;
         super.onPause();
         if (webView != null) {
             webView.onPause();
@@ -162,16 +243,27 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    protected void onResume() {
-        super.onResume();
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null && intent.getBooleanExtra("alarm", false)) {
+            showOverLockScreen();
+        }
         if (webView != null) {
-            webView.onResume();
             webView.evaluateJavascript("window.__onAndroidResume && window.__onAndroidResume()", null);
+        }
+    }
+
+    private void showOverLockScreen() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true);
+            setTurnScreenOn(true);
         }
     }
 
     @Override
     protected void onDestroy() {
+        isForeground = false;
         if (webView != null) {
             webView.loadUrl("about:blank");
             webView.removeAllViews();
