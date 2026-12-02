@@ -23,7 +23,6 @@ final class TimerStore {
     private static final String KEY_ROUND = "round_seconds";
     private static final String KEY_OVERLAY = "overlay_enabled";
     private static final String KEY_NAME_SIZE = "name_size";
-    private static final String KEY_NAME_LINES = "name_lines";
     private static final String KEY_SHOW_NAME = "show_name";
     private static final String KEY_SHOW_DISMISS = "show_dismiss";
     private static final String KEY_TOP_OFFSET = "top_offset";
@@ -63,7 +62,6 @@ final class TimerStore {
             state.put("roundSeconds", p.getLong(KEY_ROUND, 600L));
             state.put("overlayEnabled", p.getBoolean(KEY_OVERLAY, true));
             state.put("nameSize", p.getInt(KEY_NAME_SIZE, 14));
-            state.put("nameLines", p.getInt(KEY_NAME_LINES, 2));
             state.put("showName", p.getBoolean(KEY_SHOW_NAME, true));
             state.put("showDismiss", p.getBoolean(KEY_SHOW_DISMISS, true));
             state.put("topOffset", p.getInt(KEY_TOP_OFFSET, 0));
@@ -98,7 +96,6 @@ final class TimerStore {
                 .putLong(KEY_ROUND, state.optLong("roundSeconds", 600L))
                 .putBoolean(KEY_OVERLAY, state.optBoolean("overlayEnabled", true))
                 .putInt(KEY_NAME_SIZE, state.optInt("nameSize", 14))
-                .putInt(KEY_NAME_LINES, state.optInt("nameLines", 2))
                 .putBoolean(KEY_SHOW_NAME, state.optBoolean("showName", true))
                 .putBoolean(KEY_SHOW_DISMISS, state.optBoolean("showDismiss", true))
                 .putInt(KEY_TOP_OFFSET, state.optInt("topOffset", 0))
@@ -156,7 +153,6 @@ final class TimerStore {
                 .remove(KEY_ROUND)
                 .remove(KEY_OVERLAY)
                 .remove(KEY_NAME_SIZE)
-                .remove(KEY_NAME_LINES)
                 .remove(KEY_SHOW_NAME)
                 .remove(KEY_SHOW_DISMISS)
                 .remove(KEY_TOP_OFFSET)

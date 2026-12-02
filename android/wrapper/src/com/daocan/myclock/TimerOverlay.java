@@ -8,7 +8,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.SystemClock;
 import android.provider.Settings;
-import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.LayoutInflater;
@@ -152,10 +151,10 @@ final class TimerOverlay {
                 ? Math.max(0L, endAt - System.currentTimeMillis())
                 : Math.max(0L, state.optLong("remainingMs", 0L));
 
-        int nameSize = clamp(state.optInt("nameSize", 14), 8, 40);
-        int timeSize = clamp(state.optInt("timeSize", 24), 12, 64);
-        int buttonSize = clamp(state.optInt("buttonSize", 34), 22, 64);
-        int nameLines = clamp(state.optInt("nameLines", 2), 1, 4);
+        // 不做任何“舒适度”下限：用户想多小就多小，只挡住 0/负数这种非法值
+        int nameSize = Math.max(1, state.optInt("nameSize", 14));
+        int timeSize = Math.max(1, state.optInt("timeSize", 24));
+        int buttonSize = Math.max(1, state.optInt("buttonSize", 34));
         boolean showName = state.optBoolean("showName", true);
         boolean showReset = state.optBoolean("showReset", true);
         boolean showDismiss = state.optBoolean("showDismiss", true);
@@ -169,7 +168,7 @@ final class TimerOverlay {
         // 运行中不把逐秒变化的 remaining 算进签名，否则每秒都要重设 Chronometer 基准
         String nextKey = name + "|" + finished + "|" + running + "|" + endAt + "|"
                 + (running ? 0L : remaining)
-                + "|" + nameSize + "|" + timeSize + "|" + buttonSize + "|" + nameLines
+                + "|" + nameSize + "|" + timeSize + "|" + buttonSize
                 + "|" + showName + "|" + showReset + "|" + showDismiss + "|" + topOffset
                 + "|" + widthMode + "|" + radius + "|" + accentColor + "|" + overlayBgColor
                 + "|" + overlayOpacity;
@@ -177,21 +176,20 @@ final class TimerOverlay {
         key = nextKey;
 
         // 名字区域
+        // 任务名永远完整显示：不设 maxLines、不省略，写多少行就多少行
         nameView.setVisibility(showName ? View.VISIBLE : View.GONE);
         nameView.setText(name);
-        nameView.setMaxLines(nameLines);
-        nameView.setEllipsize(TextUtils.TruncateAt.END);
         nameView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, nameSize);
 
         chrono.setTextSize(TypedValue.COMPLEX_UNIT_DIP, timeSize);
         pausedTime.setTextSize(TypedValue.COMPLEX_UNIT_DIP, timeSize);
 
-        int buttonHeight = dp(Math.max(22, buttonSize));
-        int buttonText = Math.max(10, Math.round(buttonSize * 0.34f));
+        int buttonHeight = dp(buttonSize);
+        int buttonText = Math.max(1, Math.round(buttonSize * 0.34f));
         applyButtonSize(pauseButton, buttonHeight, buttonText);
         applyButtonSize(resetButton, buttonHeight, buttonText);
         if (dismissButton != null) {
-            dismissButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, Math.max(11, buttonText));
+            dismissButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, buttonText);
             dismissButton.setVisibility(showDismiss ? View.VISIBLE : View.GONE);
         }
 

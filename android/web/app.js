@@ -22,7 +22,6 @@
     overlayNameSize: 14,
     overlayTimeSize: 24,
     overlayButtonSize: 34,
-    overlayMaxLines: 2,
     overlayShowName: true,
     overlayShowReset: true,
     overlayShowDismiss: true,
@@ -182,26 +181,25 @@
 
     s.volume = clamp(Math.round(Number(s.volume) / 5) * 5, 0, 100);
     s.ringDuration = [-1, 0, 20, 60].indexOf(Number(s.ringDuration)) >= 0 ? Number(s.ringDuration) : 0;
-    s.topNameSize = clamp(Math.round(Number(s.topNameSize) || 14), 9, 28);
-    s.topMinSize = clamp(Math.round(Number(s.topMinSize) || 10), 7, 20);
+    s.topNameSize = clamp(Math.round(Number(s.topNameSize) || 14), 6, 48);
+    s.topMinSize = clamp(Math.round(Number(s.topMinSize) || 10), 2, 40);
     if (s.topMinSize > s.topNameSize) s.topMinSize = s.topNameSize;
     s.topMaxLines = clamp(Math.round(Number(s.topMaxLines) || 3), 1, 6);
-    s.topTimeSize = clamp(Math.round(Number(s.topTimeSize) || 24), 16, 48);
-    s.topButtonSize = clamp(Math.round(Number(s.topButtonSize) || 34), 28, 52);
+    s.topTimeSize = clamp(Math.round(Number(s.topTimeSize) || 24), 10, 96);
+    s.topButtonSize = clamp(Math.round(Number(s.topButtonSize) || 34), 14, 72);
     s.accentColor = normalizeHex(s.accentColor, "#2f6bdf");
     s.overlayBgColor = normalizeHex(s.overlayBgColor, "#1b2430");
     s.overlayOpacity = clamp(Math.round(Number(s.overlayOpacity) || 82), 20, 100);
-    s.overlayNameSize = clamp(Math.round(Number(s.overlayNameSize) || 14), 8, 28);
-    s.overlayTimeSize = clamp(Math.round(Number(s.overlayTimeSize) || 24), 16, 48);
-    s.overlayButtonSize = clamp(Math.round(Number(s.overlayButtonSize) || 34), 24, 52);
-    s.overlayMaxLines = clamp(Math.round(Number(s.overlayMaxLines) || 2), 1, 3);
+    s.overlayNameSize = clamp(Math.round(Number(s.overlayNameSize) || 14), 4, 48);
+    s.overlayTimeSize = clamp(Math.round(Number(s.overlayTimeSize) || 24), 10, 96);
+    s.overlayButtonSize = clamp(Math.round(Number(s.overlayButtonSize) || 34), 14, 72);
     s.overlayTopOffset = clamp(Math.round(Number(s.overlayTopOffset) || 0), 0, 48);
     s.overlayRadius = clamp(Math.round(Number(s.overlayRadius) || 0), 0, 26);
     if (["full", "wrap"].indexOf(s.overlayWidth) < 0) s.overlayWidth = "full";
     if (["stacked", "inline"].indexOf(s.topLayout) < 0) s.topLayout = "stacked";
-    s.timerNameSize = clamp(Math.round(Number(s.timerNameSize) || 16), 10, 28);
-    s.timerDigitsSize = clamp(Math.round(Number(s.timerDigitsSize) || 56), 36, 88);
-    s.alarmNameSize = clamp(Math.round(Number(s.alarmNameSize) || 19), 12, 30);
+    s.timerNameSize = clamp(Math.round(Number(s.timerNameSize) || 16), 6, 48);
+    s.timerDigitsSize = clamp(Math.round(Number(s.timerDigitsSize) || 56), 16, 140);
+    s.alarmNameSize = clamp(Math.round(Number(s.alarmNameSize) || 19), 8, 48);
     [
       "topAutoShrink",
       "topShowReset",
@@ -225,7 +223,7 @@
   function fitText(node, options) {
     if (!node || !node.isConnected) return;
     var base = Math.max(6, Number(options.base) || 14);
-    var min = Math.min(base, Math.max(6, Number(options.min) || 9));
+    var min = Math.min(base, Math.max(1, Number(options.min) || 9));
     var maxLines = Math.max(1, Number(options.maxLines) || 2);
     var lineHeight = Number(options.lineHeight) || 1.3;
 
@@ -917,7 +915,7 @@
     fitKeys.timer = key;
     fitText(el.timerTaskFull, {
       base: s.timerNameSize,
-      min: 9,
+      min: 4,
       maxLines: 5,
       lineHeight: 1.35,
     });
@@ -927,7 +925,7 @@
     if (!el.alarmTask || !el.alarmTask.clientWidth) return;
     fitText(el.alarmTask, {
       base: state.settings.alarmNameSize,
-      min: 10,
+      min: 4,
       maxLines: 6,
       lineHeight: 1.35,
     });
@@ -1006,7 +1004,6 @@
         nameSize: state.settings.overlayNameSize,
         timeSize: state.settings.overlayTimeSize,
         buttonSize: state.settings.overlayButtonSize,
-        nameLines: state.settings.overlayMaxLines,
         showName: state.settings.overlayShowName,
         showReset: state.settings.overlayShowReset,
         showDismiss: state.settings.overlayShowDismiss,
@@ -1926,7 +1923,6 @@
     setRange(el.overlayButtonRange, el.overlayButtonOut, s.overlayButtonSize, "px");
     setRange(el.overlayOffsetRange, el.overlayOffsetOut, s.overlayTopOffset, "px");
     setRange(el.overlayRadiusRange, el.overlayRadiusOut, s.overlayRadius, "px");
-    markSegmented(el.overlayLinesSeg, "oline", s.overlayMaxLines);
     markSegmented(el.overlayWidthSeg, "owidth", s.overlayWidth);
     if (el.overlayShowName) el.overlayShowName.checked = s.overlayShowName;
     if (el.overlayShowReset) el.overlayShowReset.checked = s.overlayShowReset;
@@ -2057,7 +2053,6 @@
     el.overlayTimeOut = $("#overlayTimeOut");
     el.overlayButtonRange = $("#overlayButtonRange");
     el.overlayButtonOut = $("#overlayButtonOut");
-    el.overlayLinesSeg = $("#overlayLinesSeg");
     el.overlayWidthSeg = $("#overlayWidthSeg");
     el.overlayOffsetRange = $("#overlayOffsetRange");
     el.overlayOffsetOut = $("#overlayOffsetOut");
@@ -2336,22 +2331,22 @@
     bindRange(el.volumeRange, el.volumeOut, "volume", "%", 0, 100, function (value) {
       ringer.setVolume(value);
     });
-    bindRange(el.topNameRange, el.topNameOut, "topNameSize", "px", 9, 28);
-    bindRange(el.topMinRange, el.topMinOut, "topMinSize", "px", 7, 20);
-    bindRange(el.topTimeRange, el.topTimeOut, "topTimeSize", "px", 16, 48);
-    bindRange(el.topButtonRange, el.topButtonOut, "topButtonSize", "px", 28, 52);
+    bindRange(el.topNameRange, el.topNameOut, "topNameSize", "px", 6, 48);
+    bindRange(el.topMinRange, el.topMinOut, "topMinSize", "px", 2, 40);
+    bindRange(el.topTimeRange, el.topTimeOut, "topTimeSize", "px", 10, 96);
+    bindRange(el.topButtonRange, el.topButtonOut, "topButtonSize", "px", 14, 72);
     bindRange(el.overlayOpacityRange, el.overlayOpacityOut, "overlayOpacity", "%", 20, 100);
-    bindRange(el.overlayNameRange, el.overlayNameOut, "overlayNameSize", "px", 8, 28);
-    bindRange(el.overlayTimeRange, el.overlayTimeOut, "overlayTimeSize", "px", 16, 48);
-    bindRange(el.overlayButtonRange, el.overlayButtonOut, "overlayButtonSize", "px", 24, 52);
+    bindRange(el.overlayNameRange, el.overlayNameOut, "overlayNameSize", "px", 4, 48);
+    bindRange(el.overlayTimeRange, el.overlayTimeOut, "overlayTimeSize", "px", 10, 96);
+    bindRange(el.overlayButtonRange, el.overlayButtonOut, "overlayButtonSize", "px", 14, 72);
     bindRange(el.overlayOffsetRange, el.overlayOffsetOut, "overlayTopOffset", "px", 0, 48);
     bindRange(el.overlayRadiusRange, el.overlayRadiusOut, "overlayRadius", "px", 0, 26);
 
     bindColor(el.accentColor, el.accentColorHex, "accentColor", "#2f6bdf", true);
     bindColor(el.overlayBgColor, el.overlayBgColorHex, "overlayBgColor", "#1b2430", false);
-    bindRange(el.timerNameRange, el.timerNameOut, "timerNameSize", "px", 10, 28);
-    bindRange(el.timerDigitsRange, el.timerDigitsOut, "timerDigitsSize", "px", 36, 88);
-    bindRange(el.alarmNameRange, el.alarmNameOut, "alarmNameSize", "px", 12, 30);
+    bindRange(el.timerNameRange, el.timerNameOut, "timerNameSize", "px", 6, 48);
+    bindRange(el.timerDigitsRange, el.timerDigitsOut, "timerDigitsSize", "px", 16, 140);
+    bindRange(el.alarmNameRange, el.alarmNameOut, "alarmNameSize", "px", 8, 48);
 
     bindSwitch(el.topAutoShrink, "topAutoShrink");
     bindSwitch(el.topShowReset, "topShowReset");
@@ -2360,16 +2355,6 @@
     bindSwitch(el.showRingToggle, "showRing");
     bindSwitch(el.showDoneStatsToggle, "showDoneStats");
     bindSwitch(el.keepAwakeToggle, "keepAwake", syncWakeLock);
-
-    el.overlayLinesSeg.addEventListener("click", function (event) {
-      var btn = event.target.closest("button[data-oline]");
-      if (!btn) return;
-      state.settings.overlayMaxLines = Number(btn.dataset.oline);
-      save();
-      applySettingsUI();
-      syncNativeTimer(true);
-      haptic(6);
-    });
 
     el.overlayWidthSeg.addEventListener("click", function (event) {
       var btn = event.target.closest("button[data-owidth]");

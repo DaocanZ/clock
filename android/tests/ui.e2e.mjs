@@ -1003,7 +1003,8 @@ async function main() {
       alarm200.scrollW <= alarm200.clientW + 1 && alarm200.scrollH <= alarm200.clientH + 1,
       `${alarm200.scrollW}/${alarm200.clientW} · ${alarm200.scrollH}/${alarm200.clientH}`
     );
-    check("200 字任务名闹钟字号可读", alarm200.font >= 10, `${alarm200.font}px`);
+    // 不再设“舒适下限”：200 字这种极端情况优先保证不裁断，字可以缩到更小
+    check("200 字任务名闹钟不靠放大容器硬塞", alarm200.font >= 8, `${alarm200.font}px`);
     await shot("16-name-200-alarm.png");
     await evalJs(`__clock.dismissAlarm()`);
     await sleep(350);
