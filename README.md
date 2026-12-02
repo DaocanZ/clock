@@ -81,7 +81,7 @@ build.bat
 - **提醒方式**：铃声 / 仅震动 / 铃声+震动 / 静音；内置 3 种铃声 + 本地音频文件、音量、响铃时长，震动强度可调。
 - **手机倒计时能力**：APK 有前台服务，锁屏/切后台时通知栏常驻倒计时，可暂停/继续/取消；到点响铃/震动/全屏提醒，AlarmManager 兜底进程被杀。
 - **大量显示设置**：顶部任务字号、最小字号、行数、时间字号、副标题/进度线开关；计时页任务/数字字号、圆环开关；闹钟字号；深色模式；完成统计开关等。
-- **安装**：使用 `android/dist/MyClock-1.2.1.apk`（约 230 KB，Android 7.0+）。构建产物不提交，仓库内执行 `android\build-apk.bat` 或：
+- **安装**：使用 `android/dist/MyClock-1.2.2.apk`（约 230 KB，Android 7.0+）。构建产物不提交，仓库内执行 `android\build-apk.bat` 或：
 
   ```powershell
   powershell -ExecutionPolicy Bypass -File android\build-apk.ps1 -SdkDir D:\Android\Sdk

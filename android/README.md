@@ -51,7 +51,7 @@ android/
 
 ### 方式一：APK（推荐）
 
-构建产物：`android/dist/MyClock-1.2.1.apk`（约 230 KB，minSdk 24 / Android 7.0+）。
+构建产物：`android/dist/MyClock-1.2.2.apk`（约 230 KB，minSdk 24 / Android 7.0+）。
 
 1. 把 APK 传到手机（数据线 / 网盘 / 微信文件传输均可）；
 2. 点击安装，若提示「禁止安装未知来源」，在系统设置里允许对应应用安装；
@@ -88,7 +88,7 @@ powershell -ExecutionPolicy Bypass -File android\build-apk.ps1 -SdkDir D:\Androi
 1. 复制 `android/web` 到 APK 的 `assets/`；
 2. `javac` 编译 `wrapper/src`，`d8` 生成 `classes.dex`；
 3. `aapt2` 编译资源并链接 APK；
-4. 追加 dex、`zipalign`、用固定调试密钥签名，输出 `android/dist/MyClock-1.2.1.apk`；
+4. 追加 dex、`zipalign`、用固定调试密钥签名，输出 `android/dist/MyClock-1.2.2.apk`；
 5. 校验签名与 badging。
 
 ## 设置项一览
