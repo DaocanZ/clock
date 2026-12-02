@@ -250,7 +250,8 @@ public class CountdownService extends Service {
                 remaining,
                 state.optInt("nameSize", 14),
                 state.optInt("timeSize", 24),
-                state.optInt("buttonSize", 34));
+                state.optInt("buttonSize", 34),
+                state.optBoolean("showReset", true));
     }
 
     private void startTicker() {

@@ -885,6 +885,7 @@
         nameSize: state.settings.topNameSize,
         timeSize: state.settings.topTimeSize,
         buttonSize: state.settings.topButtonSize,
+        showReset: state.settings.topShowReset,
       });
     }
     if (!force && payload === lastNativePayload) return;

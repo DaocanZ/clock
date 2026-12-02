@@ -3,6 +3,7 @@ package com.daocan.myclock;
 import android.content.Context;
 import android.graphics.PixelFormat;
 import android.os.Build;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -42,6 +43,7 @@ final class TimerOverlay {
     private int lastNameSize = -1;
     private int lastTimeSize = -1;
     private int lastButtonSize = -1;
+    private boolean lastShowReset = true;
 
     TimerOverlay(Context context, Listener listener) {
         this.context = context;
@@ -130,7 +132,8 @@ final class TimerOverlay {
             long remainingMs,
             int nameSize,
             int timeSize,
-            int buttonSize) {
+            int buttonSize,
+            boolean showReset) {
         if (!visible || root == null) return;
         long compareRemaining = running ? 0L : remainingMs;
         if (name.equals(lastName)
@@ -139,7 +142,8 @@ final class TimerOverlay {
                 && compareRemaining == lastRemaining
                 && nameSize == lastNameSize
                 && timeSize == lastTimeSize
-                && buttonSize == lastButtonSize) {
+                && buttonSize == lastButtonSize
+                && showReset == lastShowReset) {
             return;
         }
         lastName = name;
@@ -149,6 +153,7 @@ final class TimerOverlay {
         lastNameSize = nameSize;
         lastTimeSize = timeSize;
         lastButtonSize = buttonSize;
+        lastShowReset = showReset;
 
         nameView.setText(name);
         nameView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, Math.max(9, nameSize));
@@ -165,12 +170,14 @@ final class TimerOverlay {
         resetParams.height = buttonHeight;
         resetButton.setLayoutParams(resetParams);
         resetButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, buttonText);
+        resetButton.setVisibility(showReset ? View.VISIBLE : View.GONE);
 
         if (running) {
             pausedTime.setVisibility(View.GONE);
             chrono.setVisibility(View.VISIBLE);
             chrono.stop();
-            chrono.setBase(endAt);
+            // Chronometer 使用 elapsedRealtime 作为基准，不能传 epoch 时间戳
+            chrono.setBase(SystemClock.elapsedRealtime() + Math.max(0L, remainingMs));
             chrono.setCountDown(true);
             chrono.start();
             pauseButton.setText("暂停");

@@ -82,7 +82,7 @@ build.bat
 - **手机倒计时能力**：APK 有前台服务，锁屏/切后台时通知栏常驻倒计时，可暂停/继续/取消；到点响铃/震动/全屏提醒，AlarmManager 兜底进程被杀。
 - **顶部条布局可调**：默认两行（任务名独占整行，倒计时与暂停/重置在下一行，避免文字被按钮挤压），可切回单行紧凑；任务字号 9~28px、时间字号 16~48px、按钮/图标 28~52px、最多行数、最小字号、是否显示重置按钮/副标题/进度线都可调。
 - **离开 App 顶部悬浮条**：授权“显示在其他应用上层”后，倒计时以系统悬浮窗贴在屏幕顶端，覆盖桌面/其它应用，显示完整任务名、倒计时和暂停/重置；这是真正的系统悬浮窗，不是折叠通知。
-- **安装**：使用 `android/dist/MyClock-1.2.4.apk`（约 242 KB，Android 7.0+）。构建产物不提交，仓库内执行 `android\build-apk.bat` 或：
+- **安装**：使用 `android/dist/MyClock-1.2.5.apk`（约 242 KB，Android 7.0+）。构建产物不提交，仓库内执行 `android\build-apk.bat` 或：
 
   ```powershell
   powershell -ExecutionPolicy Bypass -File android\build-apk.ps1 -SdkDir D:\Android\Sdk
