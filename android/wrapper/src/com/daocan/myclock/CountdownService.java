@@ -1,20 +1,20 @@
 package com.daocan.myclock;
 
-import android.app.Notification;
 import android.app.Service;
 import android.content.Intent;
-import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.provider.Settings;
 
 import org.json.JSONObject;
 
 /**
  * 倒计时前台服务：
- *  - 用常驻通知显示“还剩多久”（系统 chronometer，锁屏/后台也会走）
- *  - 用 AlarmManager 在到点兜底（进程被杀也能响）
- *  - 通知栏可暂停 / 继续 / 取消
+ *  - 常驻通知显示剩余时间（系统 chronometer）
+ *  - 离开 App 时显示顶部系统悬浮条（需要悬浮窗权限）
+ *  - AlarmManager 到点兜底（进程被杀也能响）
+ *  - 通知栏 / 悬浮条都可暂停、继续、取消
  *
  * 只跟踪顶部条当前显示的那一个倒计时，符合“手机倒计时”单计时器的习惯。
  */
@@ -25,17 +25,24 @@ public class CountdownService extends Service {
     public static final String ACTION_CANCEL = "com.daocan.myclock.CANCEL";
 
     private Handler handler;
+    private TimerOverlay overlay;
+
     private final Runnable ticker = new Runnable() {
         @Override
         public void run() {
             JSONObject state = TimerStore.load(CountdownService.this);
-            if (!state.optBoolean("running", false)) return;
+            if (state.optString("id", "").isEmpty()) {
+                stopSelf();
+                return;
+            }
+            boolean running = state.optBoolean("running", false);
             long endAt = state.optLong("endAt", 0L);
-            if (endAt > 0 && System.currentTimeMillis() >= endAt) {
+            if (running && endAt > 0 && System.currentTimeMillis() >= endAt) {
                 TimerRuntime.finish(CountdownService.this);
                 return;
             }
-            handler.postDelayed(this, 500);
+            refreshOverlay(state);
+            handler.postDelayed(this, 500L);
         }
     };
 
@@ -44,6 +51,35 @@ public class CountdownService extends Service {
         super.onCreate();
         handler = new Handler(Looper.getMainLooper());
         Notifier.createChannels(this);
+        overlay = new TimerOverlay(this, new TimerOverlay.Listener() {
+            @Override
+            public void onToggle() {
+                JSONObject state = TimerStore.load(CountdownService.this);
+                if (state.optBoolean("running", false)) {
+                    pauseTimer();
+                } else {
+                    resumeTimer();
+                }
+            }
+
+            @Override
+            public void onReset() {
+                resetTimer();
+            }
+
+            @Override
+            public void onOpenApp() {
+                Intent intent = new Intent(CountdownService.this, MainActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                                | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                try {
+                    startActivity(intent);
+                } catch (Exception e) {
+                    // ignore
+                }
+            }
+        });
     }
 
     @Override
@@ -70,7 +106,7 @@ public class CountdownService extends Service {
 
         if (ACTION_PAUSE.equals(action)) {
             pauseTimer();
-            return START_NOT_STICKY;
+            return START_STICKY;
         }
         if (ACTION_RESUME.equals(action)) {
             resumeTimer();
@@ -82,7 +118,6 @@ public class CountdownService extends Service {
             return START_NOT_STICKY;
         }
 
-        // START_STICKY 重启（intent 为 null）：从本地状态恢复
         restore();
         return START_STICKY;
     }
@@ -97,27 +132,22 @@ public class CountdownService extends Service {
 
         long now = System.currentTimeMillis();
         boolean running = state.optBoolean("running", false);
+        String name = state.optString("name", "任务");
         if (running) {
             long endAt = state.optLong("endAt", 0L);
             if (endAt <= now) {
                 TimerRuntime.finish(this);
                 return;
             }
-            startForeground(
-                    Notifier.TIMER_NOTIFICATION_ID,
-                    Notifier.runningNotification(this, state.optString("name", "任务"), endAt));
+            startForeground(Notifier.TIMER_NOTIFICATION_ID, Notifier.runningNotification(this, name, endAt));
             TimerRuntime.schedule(this, endAt);
-            startTicker();
         } else {
             long remaining = Math.max(0L, state.optLong("remainingMs", 0L));
-            cancelTicker();
             TimerRuntime.cancelAlarm(this);
-            startForeground(
-                    Notifier.TIMER_NOTIFICATION_ID,
-                    Notifier.pausedNotification(this, state.optString("name", "任务"), remaining));
-            stopForeground(false);
-            stopSelf();
+            startForeground(Notifier.TIMER_NOTIFICATION_ID, Notifier.pausedNotification(this, name, remaining));
         }
+        startTicker();
+        refreshOverlay(state);
     }
 
     private void pauseTimer() {
@@ -139,12 +169,11 @@ public class CountdownService extends Service {
         }
         TimerStore.save(this, state);
         TimerRuntime.cancelAlarm(this);
-        cancelTicker();
         startForeground(
                 Notifier.TIMER_NOTIFICATION_ID,
                 Notifier.pausedNotification(this, state.optString("name", "任务"), remaining));
-        stopForeground(false);
-        stopSelf();
+        startTicker();
+        refreshOverlay(state);
     }
 
     private void resumeTimer() {
@@ -166,6 +195,28 @@ public class CountdownService extends Service {
         applyState(state);
     }
 
+    private void resetTimer() {
+        JSONObject state = TimerStore.load(this);
+        if (state.optString("id", "").isEmpty()) {
+            return;
+        }
+        long roundSeconds = Math.max(1L, state.optLong("roundSeconds", 600L));
+        try {
+            state.put("running", false);
+            state.put("endAt", 0L);
+            state.put("remainingMs", roundSeconds * 1000L);
+        } catch (Exception e) {
+            // ignore
+        }
+        TimerStore.save(this, state);
+        TimerRuntime.cancelAlarm(this);
+        startForeground(
+                Notifier.TIMER_NOTIFICATION_ID,
+                Notifier.pausedNotification(this, state.optString("name", "任务"), roundSeconds * 1000L));
+        startTicker();
+        refreshOverlay(state);
+    }
+
     private void restore() {
         JSONObject state = TimerStore.load(this);
         if (state.optString("id", "").isEmpty()) {
@@ -173,6 +224,33 @@ public class CountdownService extends Service {
             return;
         }
         applyState(state);
+    }
+
+    /** 只在 App 不在前台时显示顶部悬浮条；App 回到前台用应用内顶栏。 */
+    private void refreshOverlay(JSONObject state) {
+        if (overlay == null) return;
+        String id = state.optString("id", "");
+        boolean enabled = state.optBoolean("overlayEnabled", true);
+        boolean canDraw = Settings.canDrawOverlays(this);
+        boolean show = !id.isEmpty() && enabled && canDraw && !MainActivity.isForeground;
+        if (!show) {
+            overlay.hide();
+            return;
+        }
+        boolean running = state.optBoolean("running", false);
+        long endAt = state.optLong("endAt", 0L);
+        long remaining = running
+                ? Math.max(0L, endAt - System.currentTimeMillis())
+                : Math.max(0L, state.optLong("remainingMs", 0L));
+        overlay.show();
+        overlay.update(
+                state.optString("name", "任务"),
+                running,
+                endAt,
+                remaining,
+                state.optInt("nameSize", 14),
+                state.optInt("timeSize", 24),
+                state.optInt("buttonSize", 34));
     }
 
     private void startTicker() {
@@ -187,6 +265,7 @@ public class CountdownService extends Service {
     @Override
     public void onDestroy() {
         cancelTicker();
+        if (overlay != null) overlay.hide();
         super.onDestroy();
     }
 

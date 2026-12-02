@@ -899,6 +899,8 @@ async function main() {
         window.__nativeStop = 0;
         window.__nativeStateJson = "";
         window.__nativePending = "";
+        window.__overlayPermission = true;
+        window.__overlayRequested = false;
         window.AndroidBridge = {
           vibrate: function () {},
           syncTimer: function (json) { window.__nativeSyncs.push(json); },
@@ -909,7 +911,9 @@ async function main() {
             return value;
           },
           stopAlarm: function () { window.__nativeStop++; },
-          requestNotificationPermission: function () { window.__nativePerm = true; }
+          requestNotificationPermission: function () { window.__nativePerm = true; },
+          hasOverlayPermission: function () { return window.__overlayPermission; },
+          requestOverlayPermission: function () { window.__overlayRequested = true; }
         };
       `,
     });
@@ -929,7 +933,21 @@ async function main() {
         firstSync.last.name === "写周报" &&
         firstSync.last.alertMode === "both"
     );
+    check("同步内容包含悬浮条开关", firstSync.last.overlayEnabled === true);
     check("启动时已有倒计时会请求通知权限", (await evalJs(`window.__nativePerm`)) === true);
+
+    await evalJs(`window.__overlayPermission = false; window.__overlayRequested = false`);
+    await evalJs(`(() => {
+      const task = __clock.state.tasks.find((t) => t.name === '预订机票');
+      __clock.toggleTask(task);
+    })()`);
+    await sleep(350);
+    check("开启悬浮条会请求悬浮窗权限", (await evalJs(`window.__overlayRequested`)) === true);
+    await evalJs(`(() => {
+      const task = __clock.state.tasks.find((t) => t.name === '预订机票');
+      if (task.running) __clock.toggleTask(task);
+    })()`);
+    await sleep(350);
 
     await evalJs(`document.querySelector('#barToggle').click()`);
     await sleep(350);

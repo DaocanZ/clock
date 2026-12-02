@@ -18,6 +18,7 @@
     topLayout: "stacked",
     topButtonSize: 34,
     topShowReset: true,
+    overlayEnabled: true,
     showSubtitle: true,
     showProgress: true,
     timerNameSize: 16,
@@ -75,6 +76,7 @@
   var fitKeys = { bar: "", timer: "" };
   var lastNativePayload = "";
   var nativePermissionAsked = false;
+  var overlayPermissionRequested = false;
   var booted = false;
 
   /* ------------------------------------------------------------
@@ -138,6 +140,7 @@
     [
       "topAutoShrink",
       "topShowReset",
+      "overlayEnabled",
       "showSubtitle",
       "showProgress",
       "showRing",
@@ -828,6 +831,32 @@
     }
   }
 
+  function hasOverlayPermission() {
+    var bridge = nativeBridge();
+    if (!bridge || typeof bridge.hasOverlayPermission !== "function") return false;
+    try {
+      return !!bridge.hasOverlayPermission();
+    } catch (err) {
+      return false;
+    }
+  }
+
+  function ensureOverlayPermission() {
+    var bridge = nativeBridge();
+    if (!bridge || typeof bridge.requestOverlayPermission !== "function") return false;
+    if (hasOverlayPermission()) return true;
+    if (!overlayPermissionRequested) {
+      overlayPermissionRequested = true;
+      try {
+        bridge.requestOverlayPermission();
+      } catch (err) {
+        /* ignore */
+      }
+      toast("请允许“显示在其他应用上层”，离开 App 后顶部条才能常驻");
+    }
+    return false;
+  }
+
   /** 把顶部条当前倒计时同步到原生前台服务（通知栏倒计时/锁屏兜底）。 */
   function syncNativeTimer(force) {
     if (!booted) return;
@@ -851,6 +880,11 @@
         volume: state.settings.volume,
         vibratePattern: state.settings.vibratePattern,
         ringDuration: state.settings.ringDuration,
+        roundSeconds: active.roundSeconds,
+        overlayEnabled: state.settings.overlayEnabled,
+        nameSize: state.settings.topNameSize,
+        timeSize: state.settings.topTimeSize,
+        buttonSize: state.settings.topButtonSize,
       });
     }
     if (!force && payload === lastNativePayload) return;
@@ -1225,6 +1259,7 @@
       }
       E.startTask(task, Date.now());
       ensureNativeNotificationPermission();
+      if (state.settings.overlayEnabled) ensureOverlayPermission();
       haptic(12);
       if (task.remainingMs === task.roundSeconds * 1000) toast("开始倒计时");
     }
@@ -1701,6 +1736,21 @@
       el.notifyToggle.disabled = false;
       el.notifySub.textContent = "开启后会在通知栏提示（需授权）";
     }
+
+    var bridge = nativeBridge();
+    var overlayBridge = !!(bridge && typeof bridge.hasOverlayPermission === "function");
+    el.overlayToggle.checked = !!s.overlayEnabled;
+    el.overlayToggle.disabled = !overlayBridge;
+    el.overlayPermissionRow.disabled = !overlayBridge;
+    if (overlayBridge) {
+      var granted = hasOverlayPermission();
+      el.overlayPermissionSub.textContent = granted
+        ? "已授权：离开 App 后顶部条常驻"
+        : "未授权：点击去系统设置授权";
+    } else {
+      el.overlayPermissionSub.textContent = "仅 APK 支持；PWA 使用通知栏";
+    }
+
     applyAppearance(true);
     syncNativeTimer(true);
   }
@@ -1811,6 +1861,9 @@
     el.keepAwakeToggle = $("#keepAwakeToggle");
     el.notifyToggle = $("#notifyToggle");
     el.notifySub = $("#notifySub");
+    el.overlayToggle = $("#overlayToggle");
+    el.overlayPermissionRow = $("#overlayPermissionRow");
+    el.overlayPermissionSub = $("#overlayPermissionSub");
     el.clearDoneRow = $("#clearDoneRow");
     el.clearAllRow = $("#clearAllRow");
     el.installRow = $("#installRow");
@@ -2125,6 +2178,25 @@
       haptic(6);
     });
 
+    el.overlayToggle.addEventListener("change", function () {
+      state.settings.overlayEnabled = el.overlayToggle.checked;
+      save();
+      applySettingsUI();
+      syncNativeTimer(true);
+      if (state.settings.overlayEnabled) ensureOverlayPermission();
+    });
+
+    el.overlayPermissionRow.addEventListener("click", function () {
+      var bridge = nativeBridge();
+      if (!bridge || typeof bridge.requestOverlayPermission !== "function") return;
+      try {
+        bridge.requestOverlayPermission();
+      } catch (err) {
+        /* ignore */
+      }
+      toast("请允许“显示在其他应用上层”");
+    });
+
     el.clearDoneRow.addEventListener("click", function () {
       armTwoStep(el.clearDoneRow, clearCompletedTasks);
     });
@@ -2326,6 +2398,7 @@
   };
   window.__onAndroidResume = function () {
     applyNativeState();
+    applySettingsUI();
     tick();
     consumeNativeAlarm();
     syncNativeTimer(true);

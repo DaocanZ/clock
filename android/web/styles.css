@@ -826,6 +826,7 @@ h1, h2, p { margin: 0; }
   border-radius: 10px;
 }
 .row-btn:active { background: var(--surface-2); }
+.row-btn:disabled { opacity: 0.5; }
 
 .row-icon {
   flex: 0 0 auto;

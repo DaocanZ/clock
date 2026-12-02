@@ -110,8 +110,8 @@ $linkArgs = @(
     "--java", $rjava,
     "--min-sdk-version", "24",
     "--target-sdk-version", "34",
-    "--version-code", "6",
-    "--version-name", "1.2.3",
+    "--version-code", "7",
+    "--version-name", "1.2.4",
     "--auto-add-overlay"
 ) + $flats
 & $aapt2 @linkArgs
@@ -162,7 +162,7 @@ $aligned = Join-Path $build "aligned.apk"
 & $zipalign -f -p 4 $baseApk $aligned | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "zipalign 失败。" }
 
-$apkName = "MyClock-1.2.3.apk"
+$apkName = "MyClock-1.2.4.apk"
 $finalApk = Join-Path $OutDir $apkName
 & $apksigner sign --ks $keystore --ks-pass pass:android --key-pass pass:android --out $finalApk $aligned
 if ($LASTEXITCODE -ne 0) { throw "apksigner 签名失败。" }

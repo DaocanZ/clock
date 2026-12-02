@@ -20,6 +20,11 @@ final class TimerStore {
     private static final String KEY_VOLUME = "volume";
     private static final String KEY_VIBRATE = "vibrate_pattern";
     private static final String KEY_RING = "ring_duration";
+    private static final String KEY_ROUND = "round_seconds";
+    private static final String KEY_OVERLAY = "overlay_enabled";
+    private static final String KEY_NAME_SIZE = "name_size";
+    private static final String KEY_TIME_SIZE = "time_size";
+    private static final String KEY_BTN_SIZE = "btn_size";
     private static final String KEY_CANCELLED = "cancelled_id";
     private static final String KEY_PENDING_ID = "pending_id";
     private static final String KEY_PENDING_NAME = "pending_name";
@@ -43,6 +48,11 @@ final class TimerStore {
             state.put("volume", p.getInt(KEY_VOLUME, 70));
             state.put("vibratePattern", p.getString(KEY_VIBRATE, "normal"));
             state.put("ringDuration", p.getInt(KEY_RING, 0));
+            state.put("roundSeconds", p.getLong(KEY_ROUND, 600L));
+            state.put("overlayEnabled", p.getBoolean(KEY_OVERLAY, true));
+            state.put("nameSize", p.getInt(KEY_NAME_SIZE, 14));
+            state.put("timeSize", p.getInt(KEY_TIME_SIZE, 24));
+            state.put("buttonSize", p.getInt(KEY_BTN_SIZE, 34));
             state.put("cancelledId", p.getString(KEY_CANCELLED, ""));
         } catch (Exception e) {
             // JSONObject.put 不会失败，这里只是兜底
@@ -62,6 +72,11 @@ final class TimerStore {
                 .putInt(KEY_VOLUME, state.optInt("volume", 70))
                 .putString(KEY_VIBRATE, state.optString("vibratePattern", "normal"))
                 .putInt(KEY_RING, state.optInt("ringDuration", 0))
+                .putLong(KEY_ROUND, state.optLong("roundSeconds", 600L))
+                .putBoolean(KEY_OVERLAY, state.optBoolean("overlayEnabled", true))
+                .putInt(KEY_NAME_SIZE, state.optInt("nameSize", 14))
+                .putInt(KEY_TIME_SIZE, state.optInt("timeSize", 24))
+                .putInt(KEY_BTN_SIZE, state.optInt("buttonSize", 34))
                 .putBoolean(KEY_RUNNING, state.optBoolean("running", false))
                 .apply();
     }
@@ -103,6 +118,11 @@ final class TimerStore {
                 .remove(KEY_VOLUME)
                 .remove(KEY_VIBRATE)
                 .remove(KEY_RING)
+                .remove(KEY_ROUND)
+                .remove(KEY_OVERLAY)
+                .remove(KEY_NAME_SIZE)
+                .remove(KEY_TIME_SIZE)
+                .remove(KEY_BTN_SIZE)
                 .apply();
     }
 
