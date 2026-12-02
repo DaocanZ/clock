@@ -28,6 +28,16 @@ final class TimerStore {
     private static final String KEY_TOP_OFFSET = "top_offset";
     private static final String KEY_OVERLAY_WIDTH = "overlay_width";
     private static final String KEY_OVERLAY_RADIUS = "overlay_radius";
+    private static final String KEY_FONT = "overlay_font";
+    private static final String KEY_TIME_FONT = "overlay_time_font";
+    private static final String KEY_FONT_WEIGHT = "overlay_font_weight";
+    private static final String KEY_ALIGN = "overlay_align";
+    private static final String KEY_LINE_HEIGHT = "overlay_line_height";
+    private static final String KEY_LETTER_SPACING = "overlay_letter_spacing";
+    private static final String KEY_NAME_COLOR_ON = "overlay_name_color_on";
+    private static final String KEY_NAME_COLOR = "overlay_name_color";
+    private static final String KEY_TIME_COLOR_ON = "overlay_time_color_on";
+    private static final String KEY_TIME_COLOR = "overlay_time_color";
     private static final String KEY_TIME_SIZE = "time_size";
     private static final String KEY_BTN_SIZE = "btn_size";
     private static final String KEY_SHOW_RESET = "show_reset";
@@ -67,6 +77,16 @@ final class TimerStore {
             state.put("topOffset", p.getInt(KEY_TOP_OFFSET, 0));
             state.put("overlayWidth", p.getString(KEY_OVERLAY_WIDTH, "full"));
             state.put("overlayRadius", p.getInt(KEY_OVERLAY_RADIUS, 14));
+            state.put("font", p.getString(KEY_FONT, "system"));
+            state.put("timeFont", p.getString(KEY_TIME_FONT, "mono"));
+            state.put("weight", p.getString(KEY_FONT_WEIGHT, "bold"));
+            state.put("align", p.getString(KEY_ALIGN, "left"));
+            state.put("lineHeight", p.getFloat(KEY_LINE_HEIGHT, 1.3f));
+            state.put("letterSpacing", p.getFloat(KEY_LETTER_SPACING, 0.01f));
+            state.put("nameColorOn", p.getBoolean(KEY_NAME_COLOR_ON, false));
+            state.put("nameColor", p.getString(KEY_NAME_COLOR, "#f2f6ff"));
+            state.put("timeColorOn", p.getBoolean(KEY_TIME_COLOR_ON, false));
+            state.put("timeColor", p.getString(KEY_TIME_COLOR, "#2f6bdf"));
             state.put("timeSize", p.getInt(KEY_TIME_SIZE, 24));
             state.put("buttonSize", p.getInt(KEY_BTN_SIZE, 34));
             state.put("showReset", p.getBoolean(KEY_SHOW_RESET, true));
@@ -101,6 +121,16 @@ final class TimerStore {
                 .putInt(KEY_TOP_OFFSET, state.optInt("topOffset", 0))
                 .putString(KEY_OVERLAY_WIDTH, state.optString("overlayWidth", "full"))
                 .putInt(KEY_OVERLAY_RADIUS, state.optInt("overlayRadius", 14))
+                .putString(KEY_FONT, state.optString("font", "system"))
+                .putString(KEY_TIME_FONT, state.optString("timeFont", "mono"))
+                .putString(KEY_FONT_WEIGHT, state.optString("weight", "bold"))
+                .putString(KEY_ALIGN, state.optString("align", "left"))
+                .putFloat(KEY_LINE_HEIGHT, (float) state.optDouble("lineHeight", 1.3))
+                .putFloat(KEY_LETTER_SPACING, (float) state.optDouble("letterSpacing", 0.01))
+                .putBoolean(KEY_NAME_COLOR_ON, state.optBoolean("nameColorOn", false))
+                .putString(KEY_NAME_COLOR, state.optString("nameColor", "#f2f6ff"))
+                .putBoolean(KEY_TIME_COLOR_ON, state.optBoolean("timeColorOn", false))
+                .putString(KEY_TIME_COLOR, state.optString("timeColor", "#2f6bdf"))
                 .putInt(KEY_TIME_SIZE, state.optInt("timeSize", 24))
                 .putInt(KEY_BTN_SIZE, state.optInt("buttonSize", 34))
                 .putBoolean(KEY_SHOW_RESET, state.optBoolean("showReset", true))
@@ -158,6 +188,16 @@ final class TimerStore {
                 .remove(KEY_TOP_OFFSET)
                 .remove(KEY_OVERLAY_WIDTH)
                 .remove(KEY_OVERLAY_RADIUS)
+                .remove(KEY_FONT)
+                .remove(KEY_TIME_FONT)
+                .remove(KEY_FONT_WEIGHT)
+                .remove(KEY_ALIGN)
+                .remove(KEY_LINE_HEIGHT)
+                .remove(KEY_LETTER_SPACING)
+                .remove(KEY_NAME_COLOR_ON)
+                .remove(KEY_NAME_COLOR)
+                .remove(KEY_TIME_COLOR_ON)
+                .remove(KEY_TIME_COLOR)
                 .remove(KEY_TIME_SIZE)
                 .remove(KEY_BTN_SIZE)
                 .remove(KEY_SHOW_RESET)

@@ -212,9 +212,11 @@ h1, h2, p { margin: 0; }
 
 .bar-name {
   font-size: var(--top-name-size);
-  font-weight: 650;
-  letter-spacing: 0.1px;
-  line-height: 1.3;
+  font-family: var(--top-font, inherit);
+  font-weight: var(--top-weight, 650);
+  letter-spacing: var(--top-letter-spacing, 0.01em);
+  text-align: var(--top-align, left);
+  line-height: var(--top-line-height, 1.3);
   white-space: normal;
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -234,11 +236,11 @@ h1, h2, p { margin: 0; }
   flex: 0 0 auto;
   min-width: 3.1em;
   text-align: right;
-  font-family: var(--mono);
+  font-family: var(--top-time-font, var(--mono));
   font-size: var(--top-time-size);
   line-height: 1;
   font-weight: 700;
-  letter-spacing: 0.2px;
+  letter-spacing: var(--top-letter-spacing, 0.01em);
   font-variant-numeric: tabular-nums;
   color: var(--muted);
   transition: color 0.2s ease;

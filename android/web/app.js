@@ -16,6 +16,16 @@
     topMaxLines: 3,
     topTimeSize: 24,
     topLayout: "stacked",
+    topFont: "system",
+    topTimeFont: "mono",
+    topWeight: "bold",
+    topAlign: "left",
+    topLineHeight: 1.3,
+    topLetterSpacing: 0.01,
+    topNameColorOn: false,
+    topNameColor: "#111827",
+    topTimeColorOn: false,
+    topTimeColor: "#2f6bdf",
     topButtonSize: 34,
     topShowReset: true,
     overlayEnabled: true,
@@ -28,6 +38,16 @@
     overlayTopOffset: 0,
     overlayWidth: "full",
     overlayRadius: 14,
+    overlayFont: "system",
+    overlayTimeFont: "mono",
+    overlayWeight: "bold",
+    overlayAlign: "left",
+    overlayLineHeight: 1.3,
+    overlayLetterSpacing: 0.01,
+    overlayNameColorOn: false,
+    overlayNameColor: "#f2f6ff",
+    overlayTimeColorOn: false,
+    overlayTimeColor: "#2f6bdf",
     accentColor: "#2f6bdf",
     overlayBgColor: "#1b2430",
     overlayOpacity: 82,
@@ -49,6 +69,12 @@
     both: "时间到时同时播放铃声并震动。",
     silent: "只弹出提醒，不响铃也不震动。",
   };
+  var FONT_STACKS = {
+    system: 'system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans SC", sans-serif',
+    mono: 'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace',
+    serif: 'Georgia, "Times New Roman", "Noto Serif SC", serif',
+  };
+  var FONT_WEIGHTS = { normal: 400, medium: 600, bold: 700 };
   var VIBRATION_PATTERNS = {
     light: { pattern: [0, 160, 120, 160], interval: 1900 },
     normal: { pattern: [0, 420, 200, 420, 200, 640], interval: 2400 },
@@ -196,6 +222,23 @@
     s.overlayTopOffset = clamp(Math.round(Number(s.overlayTopOffset) || 0), 0, 48);
     s.overlayRadius = clamp(Math.round(Number(s.overlayRadius) || 0), 0, 26);
     if (["full", "wrap"].indexOf(s.overlayWidth) < 0) s.overlayWidth = "full";
+    s.overlayLineHeight = clamp(Number(s.overlayLineHeight) || 1.3, 1, 3);
+    s.overlayLetterSpacing = clamp(Number(s.overlayLetterSpacing) || 0, -0.05, 0.4);
+    s.topLineHeight = clamp(Number(s.topLineHeight) || 1.3, 1, 3);
+    s.topLetterSpacing = clamp(Number(s.topLetterSpacing) || 0, -0.05, 0.4);
+    ["overlayFont", "overlayTimeFont", "topFont", "topTimeFont"].forEach(function (key) {
+      if (FONT_STACKS[s[key]] == null) s[key] = key.indexOf("Time") >= 0 ? "mono" : "system";
+    });
+    ["overlayWeight", "topWeight"].forEach(function (key) {
+      if (FONT_WEIGHTS[s[key]] == null) s[key] = "bold";
+    });
+    ["overlayAlign", "topAlign"].forEach(function (key) {
+      if (["left", "center", "right"].indexOf(s[key]) < 0) s[key] = "left";
+    });
+    s.overlayNameColor = normalizeHex(s.overlayNameColor, "#f2f6ff");
+    s.overlayTimeColor = normalizeHex(s.overlayTimeColor, "#2f6bdf");
+    s.topNameColor = normalizeHex(s.topNameColor, "#111827");
+    s.topTimeColor = normalizeHex(s.topTimeColor, "#2f6bdf");
     if (["stacked", "inline"].indexOf(s.topLayout) < 0) s.topLayout = "stacked";
     s.timerNameSize = clamp(Math.round(Number(s.timerNameSize) || 16), 6, 48);
     s.timerDigitsSize = clamp(Math.round(Number(s.timerDigitsSize) || 56), 16, 140);
@@ -207,6 +250,10 @@
       "overlayShowName",
       "overlayShowReset",
       "overlayShowDismiss",
+      "overlayNameColorOn",
+      "overlayTimeColorOn",
+      "topNameColorOn",
+      "topTimeColorOn",
       "showSubtitle",
       "showProgress",
       "showRing",
@@ -855,6 +902,12 @@
     root.style.setProperty("--top-name-size", s.topNameSize + "px");
     root.style.setProperty("--top-time-size", s.topTimeSize + "px");
     root.style.setProperty("--top-btn-size", s.topButtonSize + "px");
+    root.style.setProperty("--top-font", FONT_STACKS[s.topFont] || FONT_STACKS.system);
+    root.style.setProperty("--top-time-font", FONT_STACKS[s.topTimeFont] || FONT_STACKS.mono);
+    root.style.setProperty("--top-weight", String(FONT_WEIGHTS[s.topWeight] || 700));
+    root.style.setProperty("--top-align", s.topAlign);
+    root.style.setProperty("--top-line-height", String(s.topLineHeight));
+    root.style.setProperty("--top-letter-spacing", s.topLetterSpacing + "em");
     root.style.setProperty("--timer-name-size", s.timerNameSize + "px");
     root.style.setProperty("--timer-digits-size", s.timerDigitsSize + "px");
     root.style.setProperty("--alarm-name-size", s.alarmNameSize + "px");
@@ -866,6 +919,8 @@
       el.topbar.classList.toggle("inline", s.topLayout !== "stacked");
     }
     if (el.barReset) el.barReset.hidden = !s.topShowReset;
+    if (el.barName) el.barName.style.color = s.topNameColorOn ? s.topNameColor : "";
+    if (el.barTime) el.barTime.style.color = s.topTimeColorOn ? s.topTimeColor : "";
     if (el.ring) el.ring.classList.toggle("no-ring", !s.showRing);
     ringer.setVolume(s.volume);
 
@@ -892,6 +947,7 @@
       s.topTimeSize,
       s.topButtonSize,
       s.topLayout,
+      s.topLineHeight,
       s.topShowReset ? 1 : 0,
       s.showSubtitle ? 1 : 0,
       window.innerWidth,
@@ -903,7 +959,7 @@
       min: s.topMinSize,
       maxLines: s.topMaxLines,
       autoShrink: s.topAutoShrink,
-      lineHeight: 1.3,
+      lineHeight: s.topLineHeight,
     });
   }
 
@@ -1010,6 +1066,16 @@
         topOffset: state.settings.overlayTopOffset,
         overlayWidth: state.settings.overlayWidth,
         overlayRadius: state.settings.overlayRadius,
+        font: state.settings.overlayFont,
+        timeFont: state.settings.overlayTimeFont,
+        weight: state.settings.overlayWeight,
+        align: state.settings.overlayAlign,
+        lineHeight: state.settings.overlayLineHeight,
+        letterSpacing: state.settings.overlayLetterSpacing,
+        nameColorOn: state.settings.overlayNameColorOn,
+        nameColor: state.settings.overlayNameColor,
+        timeColorOn: state.settings.overlayTimeColorOn,
+        timeColor: state.settings.overlayTimeColor,
         accentColor: state.settings.accentColor,
         overlayBgColor: state.settings.overlayBgColor,
         overlayOpacity: state.settings.overlayOpacity,
@@ -1844,6 +1910,93 @@
     if (output) output.textContent = value + (suffix || "");
   }
 
+  /* 字体/排版：两套（overlay / top）用同一套控件结构，只是 key 前缀不同 */
+  function applyTypographyUI(prefix, s, key) {
+    markSegmented($("#" + prefix + "FontSeg"), "font", s[key + "Font"]);
+    markSegmented($("#" + prefix + "TimeFontSeg"), "timefont", s[key + "TimeFont"]);
+    markSegmented($("#" + prefix + "WeightSeg"), "weight", s[key + "Weight"]);
+    markSegmented($("#" + prefix + "AlignSeg"), "align", s[key + "Align"]);
+    setRange($("#" + prefix + "LineHeightRange"), $("#" + prefix + "LineHeightOut"), s[key + "LineHeight"], "×");
+    setRange($("#" + prefix + "LetterRange"), $("#" + prefix + "LetterOut"), s[key + "LetterSpacing"], "em");
+    var nameToggle = $("#" + prefix + "NameColorToggle");
+    var nameRow = $("#" + prefix + "NameColorRow");
+    var nameInput = $("#" + prefix + "NameColor");
+    var nameHex = $("#" + prefix + "NameColorHex");
+    if (nameToggle) nameToggle.checked = !!s[key + "NameColorOn"];
+    if (nameRow) nameRow.hidden = !s[key + "NameColorOn"];
+    if (nameInput) nameInput.value = s[key + "NameColor"];
+    if (nameHex) nameHex.textContent = String(s[key + "NameColor"]).toUpperCase();
+    var timeToggle = $("#" + prefix + "TimeColorToggle");
+    var timeRow = $("#" + prefix + "TimeColorRow");
+    var timeInput = $("#" + prefix + "TimeColor");
+    var timeHex = $("#" + prefix + "TimeColorHex");
+    if (timeToggle) timeToggle.checked = !!s[key + "TimeColorOn"];
+    if (timeRow) timeRow.hidden = !s[key + "TimeColorOn"];
+    if (timeInput) timeInput.value = s[key + "TimeColor"];
+    if (timeHex) timeHex.textContent = String(s[key + "TimeColor"]).toUpperCase();
+  }
+
+  function wireTypography(prefix, key) {
+    function refresh() {
+      save();
+      applySettingsUI();
+      applyAppearance(true);
+      syncNativeTimer(true);
+      haptic(6);
+    }
+    var segments = [
+      ["FontSeg", "font", "Font"],
+      ["TimeFontSeg", "timefont", "TimeFont"],
+      ["WeightSeg", "weight", "Weight"],
+      ["AlignSeg", "align", "Align"],
+    ];
+    segments.forEach(function (item) {
+      var box = $("#" + prefix + item[0]);
+      if (!box) return;
+      box.addEventListener("click", function (event) {
+        var btn = event.target.closest("button[data-" + item[1] + "]");
+        if (!btn) return;
+        state.settings[key + item[2]] = btn.dataset[item[1]];
+        refresh();
+      });
+    });
+
+    function wireRange(id, field, suffix, digits) {
+      var input = $("#" + prefix + id + "Range");
+      var output = $("#" + prefix + id + "Out");
+      if (!input) return;
+      input.addEventListener("input", function () {
+        var value = Number(input.value) || 0;
+        state.settings[key + field] = value;
+        if (output) output.textContent = value.toFixed(digits) + suffix;
+        applyAppearance(true);
+        syncNativeTimer(false);
+        saveSoon();
+      });
+      input.addEventListener("change", function () {
+        save();
+        applySettingsUI();
+        syncNativeTimer(true);
+      });
+    }
+    wireRange("LineHeight", "LineHeight", "×", 2);
+    wireRange("Letter", "LetterSpacing", "em", 2);
+
+    [["NameColorToggle", "NameColorOn"], ["TimeColorToggle", "TimeColorOn"]].forEach(function (item) {
+      var toggle = $("#" + prefix + item[0]);
+      if (!toggle) return;
+      toggle.addEventListener("change", function () {
+        state.settings[key + item[1]] = toggle.checked;
+        refresh();
+      });
+    });
+
+    bindColor($("#" + prefix + "NameColor"), $("#" + prefix + "NameColorHex"), key + "NameColor",
+      key === "top" ? "#111827" : "#f2f6ff", true);
+    bindColor($("#" + prefix + "TimeColor"), $("#" + prefix + "TimeColorHex"), key + "TimeColor",
+      "#2f6bdf", true);
+  }
+
   function applySettingsUI() {
     var s = state.settings;
     var ringEnabled = s.alertMode === "sound" || s.alertMode === "both";
@@ -1877,6 +2030,8 @@
     el.showProgressToggle.checked = s.showProgress;
     el.showRingToggle.checked = s.showRing;
     el.showDoneStatsToggle.checked = s.showDoneStats;
+    applyTypographyUI("overlay", s, "overlay");
+    applyTypographyUI("top", s, "top");
     markSegmented(el.themeSeg, "themeChoice", s.theme);
     el.keepAwakeToggle.checked = s.keepAwake;
 
@@ -2063,6 +2218,9 @@
     el.overlayShowDismiss = $("#overlayShowDismiss");
     el.clearDoneRow = $("#clearDoneRow");
     el.clearAllRow = $("#clearAllRow");
+    el.overlayResetRow = $("#overlayResetRow");
+    el.topResetRow = $("#topResetRow");
+    el.settingsResetRow = $("#settingsResetRow");
     el.installRow = $("#installRow");
 
     el.sheet = $("#sheet");
@@ -2174,6 +2332,50 @@
     renderChips();
     updateAll();
     toast("已清空已完成任务");
+  }
+
+  /** 分组重置：只动这一组的设置，任务和别的组不受影响。 */
+  var SETTINGS_GROUPS = {
+    overlay: [
+      "overlayEnabled", "overlayNameSize", "overlayTimeSize", "overlayButtonSize",
+      "overlayShowName", "overlayShowReset", "overlayShowDismiss", "overlayTopOffset",
+      "overlayWidth", "overlayRadius", "overlayBgColor", "overlayOpacity",
+      "overlayFont", "overlayTimeFont", "overlayWeight", "overlayAlign",
+      "overlayLineHeight", "overlayLetterSpacing",
+      "overlayNameColorOn", "overlayNameColor", "overlayTimeColorOn", "overlayTimeColor",
+    ],
+    top: [
+      "topNameSize", "topMinSize", "topMaxLines", "topTimeSize", "topButtonSize",
+      "topShowReset", "topLayout", "topAutoShrink", "showSubtitle", "showProgress",
+      "topFont", "topTimeFont", "topWeight", "topAlign",
+      "topLineHeight", "topLetterSpacing",
+      "topNameColorOn", "topNameColor", "topTimeColorOn", "topTimeColor",
+    ],
+  };
+
+  function resetSettingsGroup(keys) {
+    keys.forEach(function (key) {
+      state.settings[key] = DEFAULT_SETTINGS[key];
+    });
+    state.settings = normalizeSettings(state.settings);
+    save();
+    applyAppearance(true);
+    applySettingsUI();
+    syncNativeTimer(true);
+    haptic(10);
+  }
+
+  function resetAllSettings() {
+    var customSound = state.customSound;
+    state.settings = normalizeSettings(null);
+    state.customSound = customSound;
+    save();
+    applyAppearance(true);
+    applySettingsUI();
+    syncNativeTimer(true);
+    renderBar();
+    haptic(10);
+    toast("设置已恢复默认");
   }
 
   function clearAllData() {
@@ -2445,6 +2647,27 @@
     });
     el.clearAllRow.addEventListener("click", function () {
       armTwoStep(el.clearAllRow, clearAllData);
+    });
+
+    wireTypography("overlay", "overlay");
+    wireTypography("top", "top");
+
+    el.overlayResetRow.addEventListener("click", function () {
+      armTwoStep(el.overlayResetRow, function () {
+        resetSettingsGroup(SETTINGS_GROUPS.overlay);
+        toast("悬浮条设置已恢复默认");
+      });
+    });
+
+    el.topResetRow.addEventListener("click", function () {
+      armTwoStep(el.topResetRow, function () {
+        resetSettingsGroup(SETTINGS_GROUPS.top);
+        toast("应用内顶部条设置已恢复默认");
+      });
+    });
+
+    el.settingsResetRow.addEventListener("click", function () {
+      armTwoStep(el.settingsResetRow, resetAllSettings);
     });
 
     el.notifyToggle.addEventListener("change", function () {

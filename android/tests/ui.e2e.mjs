@@ -1285,6 +1285,105 @@ async function main() {
 
     console.log("\n— 模拟手机外框截图 —");
     await cdp.send("Emulation.setEmulatedMedia", { features: [] });
+    console.log("\n— 字体排版与恢复默认 —");
+    await evalJs(`document.querySelector('.tab[data-view="settings"]').click()`);
+    await sleep(300);
+
+    await evalJs(`(() => {
+      const lh = document.querySelector('#topLineHeightRange');
+      lh.value = '2';
+      lh.dispatchEvent(new Event('input', { bubbles: true }));
+      lh.dispatchEvent(new Event('change', { bubbles: true }));
+      const ls = document.querySelector('#topLetterRange');
+      ls.value = '0.2';
+      ls.dispatchEvent(new Event('input', { bubbles: true }));
+      ls.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await sleep(300);
+    const typo = await evalJs(`(() => {
+      const bar = document.querySelector('#barName');
+      const st = getComputedStyle(bar);
+      return {
+        lineHeightRatio: parseFloat(st.lineHeight) / parseFloat(st.fontSize),
+        letterSpacing: parseFloat(st.letterSpacing),
+        fontSize: parseFloat(st.fontSize),
+      };
+    })()`);
+    check("行距设置生效", Math.abs(typo.lineHeightRatio - 2) < 0.08, `×${typo.lineHeightRatio.toFixed(2)}`);
+    check("字距设置生效", typo.letterSpacing >= typo.fontSize * 0.18, `${typo.letterSpacing}px`);
+
+    await evalJs(`document.querySelector('#topFontSeg button[data-font="mono"]').click()`);
+    await evalJs(`document.querySelector('#topWeightSeg button[data-weight="normal"]').click()`);
+    await evalJs(`document.querySelector('#topAlignSeg button[data-align="center"]').click()`);
+    await sleep(300);
+    const typo2 = await evalJs(`(() => {
+      const st = getComputedStyle(document.querySelector('#barName'));
+      return { family: st.fontFamily, weight: st.fontWeight, align: st.textAlign };
+    })()`);
+    check("字体切换生效（等宽）", /mono|Menlo|Consolas/i.test(typo2.family), typo2.family.slice(0, 40));
+    check("字重切换生效（常规）", typo2.weight === "400", typo2.weight);
+    check("对齐切换生效（居中）", typo2.align === "center", typo2.align);
+
+    await evalJs(`(() => {
+      const toggle = document.querySelector('#topNameColorToggle');
+      toggle.checked = true;
+      toggle.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await sleep(200);
+    check("自定义文字颜色开关显示颜色行", (await evalJs(`!document.querySelector('#topNameColorRow').hidden`)) === true);
+    await evalJs(`(() => {
+      const input = document.querySelector('#topNameColor');
+      input.value = '#ff0000';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await sleep(250);
+    check(
+      "任务名颜色生效",
+      (await evalJs(`getComputedStyle(document.querySelector('#barName')).color`)) === "rgb(255, 0, 0)"
+    );
+
+    // 先把悬浮条那组改一个值，用来验证分组恢复不影响对方
+    await evalJs(`(() => {
+      const input = document.querySelector('#overlayNameRange');
+      input.value = '30';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await sleep(250);
+
+    await evalJs(`document.querySelector('#topResetRow').click()`);
+    await sleep(120);
+    await evalJs(`document.querySelector('#topResetRow').click()`);
+    await sleep(350);
+    const afterTopReset = await evalJs(`(() => {
+      const s = __clock.state.settings;
+      const st = getComputedStyle(document.querySelector('#barName'));
+      return {
+        lineHeight: s.topLineHeight,
+        letterSpacing: s.topLetterSpacing,
+        font: s.topFont,
+        align: s.topAlign,
+        nameColorOn: s.topNameColorOn,
+        color: st.color,
+        overlayNameSize: s.overlayNameSize,
+      };
+    })()`);
+    check("恢复本组默认：顶部条回到默认", afterTopReset.lineHeight === 1.3 && afterTopReset.font === "system" && afterTopReset.align === "left");
+    check("恢复本组默认：自定义颜色已关闭", afterTopReset.nameColorOn === false);
+    check("恢复本组默认：不影响悬浮条那组", afterTopReset.overlayNameSize === 30, `${afterTopReset.overlayNameSize}`);
+
+    await evalJs(`document.querySelector('#settingsResetRow').click()`);
+    await sleep(120);
+    await evalJs(`document.querySelector('#settingsResetRow').click()`);
+    await sleep(400);
+    const afterAll = await evalJs(`(() => {
+      const s = __clock.state.settings;
+      return { overlayNameSize: s.overlayNameSize, topLineHeight: s.topLineHeight, tasks: __clock.state.tasks.length };
+    })()`);
+    check("恢复默认设置：悬浮条也回到默认", afterAll.overlayNameSize === 14, `${afterAll.overlayNameSize}`);
+    check("恢复默认设置：任务数据保留", afterAll.tasks > 0, `${afterAll.tasks}`);
+
     await cdp.send("Emulation.clearDeviceMetricsOverride");
     await cdp.send("Emulation.setDeviceMetricsOverride", {
       width: 820,

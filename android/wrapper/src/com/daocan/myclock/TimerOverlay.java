@@ -6,6 +6,7 @@ import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
+import android.graphics.Typeface;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.TypedValue;
@@ -161,6 +162,16 @@ final class TimerOverlay {
         int topOffset = clamp(state.optInt("topOffset", 0), 0, 200);
         String widthMode = state.optString("overlayWidth", "full");
         int radius = clamp(state.optInt("overlayRadius", 14), 0, 40);
+        String font = state.optString("font", "system");
+        String timeFont = state.optString("timeFont", "mono");
+        String weight = state.optString("weight", "bold");
+        String align = state.optString("align", "left");
+        float lineHeight = (float) clampDouble(state.optDouble("lineHeight", 1.3), 0.8, 3.0);
+        float letterSpacing = (float) clampDouble(state.optDouble("letterSpacing", 0.01), -0.1, 0.5);
+        boolean nameColorOn = state.optBoolean("nameColorOn", false);
+        String nameColor = state.optString("nameColor", "#f2f6ff");
+        boolean timeColorOn = state.optBoolean("timeColorOn", false);
+        String timeColor = state.optString("timeColor", "#2f6bdf");
         String accentColor = state.optString("accentColor", "#2f6bdf");
         String overlayBgColor = state.optString("overlayBgColor", "#1b2430");
         int overlayOpacity = clamp(state.optInt("overlayOpacity", 82), 5, 100);
@@ -171,7 +182,9 @@ final class TimerOverlay {
                 + "|" + nameSize + "|" + timeSize + "|" + buttonSize
                 + "|" + showName + "|" + showReset + "|" + showDismiss + "|" + topOffset
                 + "|" + widthMode + "|" + radius + "|" + accentColor + "|" + overlayBgColor
-                + "|" + overlayOpacity;
+                + "|" + overlayOpacity + "|" + font + "|" + timeFont + "|" + weight + "|" + align
+                + "|" + lineHeight + "|" + letterSpacing + "|" + nameColorOn + "|" + nameColor
+                + "|" + timeColorOn + "|" + timeColor;
         if (nextKey.equals(key)) return;
         key = nextKey;
 
@@ -180,9 +193,17 @@ final class TimerOverlay {
         nameView.setVisibility(showName ? View.VISIBLE : View.GONE);
         nameView.setText(name);
         nameView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, nameSize);
+        nameView.setTypeface(styled(font, weight));
+        nameView.setLineSpacing(0f, lineHeight);
+        nameView.setLetterSpacing(letterSpacing);
+        nameView.setGravity(gravityOf(align));
 
         chrono.setTextSize(TypedValue.COMPLEX_UNIT_DIP, timeSize);
+        chrono.setTypeface(styled(timeFont, "bold"));
+        chrono.setLetterSpacing(letterSpacing);
         pausedTime.setTextSize(TypedValue.COMPLEX_UNIT_DIP, timeSize);
+        pausedTime.setTypeface(styled(timeFont, "bold"));
+        pausedTime.setLetterSpacing(letterSpacing);
 
         int buttonHeight = dp(buttonSize);
         int buttonText = Math.max(1, Math.round(buttonSize * 0.34f));
@@ -194,7 +215,8 @@ final class TimerOverlay {
         }
 
         applyWindow(topOffset, widthMode);
-        applyColors(accentColor, overlayBgColor, overlayOpacity, radius);
+        applyColors(accentColor, overlayBgColor, overlayOpacity, radius,
+                nameColorOn, nameColor, timeColorOn, timeColor);
 
         titleView.setVisibility(finished ? View.VISIBLE : View.GONE);
         if (finished) {
@@ -256,7 +278,9 @@ final class TimerOverlay {
         }
     }
 
-    private void applyColors(String accentHex, String bgHex, int opacity, int radiusDp) {
+    private void applyColors(
+            String accentHex, String bgHex, int opacity, int radiusDp,
+            boolean nameColorOn, String nameColor, boolean timeColorOn, String timeColor) {
         int accent = parseColor(accentHex, 0xFF2F6BDF);
         int bg = parseColor(bgHex, 0xFF1B2430);
         int alpha = Math.round(clamp(opacity, 5, 100) / 100f * 255f);
@@ -276,8 +300,9 @@ final class TimerOverlay {
         if (dismissButton != null) {
             dismissButton.setTextColor(lightBg ? 0x99111827 : 0xCCFFFFFF);
         }
-        chrono.setTextColor(accent);
-        pausedTime.setTextColor(accent);
+        if (nameColorOn) nameView.setTextColor(parseColor(nameColor, textColor));
+        chrono.setTextColor(timeColorOn ? parseColor(timeColor, accent) : accent);
+        pausedTime.setTextColor(timeColorOn ? parseColor(timeColor, accent) : accent);
         pauseButton.setTextColor(luminance(accent) > 0.66f ? 0xFF111827 : 0xFFFFFFFF);
         pauseButton.setBackgroundTintList(ColorStateList.valueOf(accent));
 
@@ -285,6 +310,32 @@ final class TimerOverlay {
         nameView.setShadowLayer(shadowRadius, 0, 1, 0x77000000);
         chrono.setShadowLayer(shadowRadius, 0, 1, 0x77000000);
         pausedTime.setShadowLayer(shadowRadius, 0, 1, 0x77000000);
+    }
+
+    private static Typeface family(String name) {
+        if ("mono".equals(name)) return Typeface.MONOSPACE;
+        if ("serif".equals(name)) return Typeface.SERIF;
+        return Typeface.SANS_SERIF;
+    }
+
+    private static Typeface styled(String familyName, String weight) {
+        Typeface family = family(familyName);
+        if ("bold".equals(weight)) return Typeface.create(family, Typeface.BOLD);
+        if ("medium".equals(weight)) {
+            if (Build.VERSION.SDK_INT >= 28) return Typeface.create(family, 600, false);
+            return Typeface.create(family, Typeface.BOLD);
+        }
+        return Typeface.create(family, Typeface.NORMAL);
+    }
+
+    private static int gravityOf(String align) {
+        if ("center".equals(align)) return Gravity.CENTER_HORIZONTAL;
+        if ("right".equals(align)) return Gravity.END;
+        return Gravity.START;
+    }
+
+    private static double clampDouble(double value, double min, double max) {
+        return Math.min(max, Math.max(min, value));
     }
 
     private static int parseColor(String value, int fallback) {
