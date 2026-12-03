@@ -65,13 +65,34 @@ python main.py
 
 ## 打包成 exe（无需 Python 即可运行）
 
-如果你想把程序分享给不懂代码、甚至没装 Python 的普通用户，可以用 PyInstaller 打包成**单个 exe**：
+如果你想把程序分享给不懂代码、甚至没装 Python 的普通用户，可以用 PyInstaller 打包：
 
 ```bat
 build.bat
 ```
 
-打包完成后得到 `dist\MyClock.exe`（约 50+ MB）。把它拷给其他人，**双击即可运行**，对方无需安装 Python 或任何依赖。构建产物 `build/`、`dist/` 已加入 `.gitignore`，不会提交到仓库。
+打包完成后得到单文件 `dist\MyClock.exe`（约 50+ MB）。构建产物 `build/`、`dist/` 已加入 `.gitignore`，不会提交到仓库。
+
+### 如果单文件 exe 报 `Could not create temporary directory!`
+
+这是 PyInstaller **单文件包**的启动方式导致的：双击 exe 时，它要先把 PySide6 等依赖解压到 `%TEMP%\_MEI...`，再启动程序。临时目录被安全软件、沙箱或 ACL 拦住时就会报这个错。`run.bat` 直接运行 `.venv` 里的 Python，不需要解压，所以通常还能正常打开。
+
+按下面任一方式处理：
+
+1. **推荐：用便携版（不解压临时目录）**
+   - 解压 `dist\MyClockPortable.zip`，运行里面的 `MyClockPortable.exe`；
+   - 或直接运行 `dist\MyClockPortable\MyClockPortable.exe`（必须保留同目录的 `_internal` 文件夹）；
+   - 任务和设置仍保存在原来的 `%APPDATA%\MyClock\MyClock`，不会丢。
+2. **仍要用单文件 exe**：把 `start-myclock-safe.bat` 放到 `MyClock.exe` 旁边运行。它会把 `TEMP/TMP` 改成 exe 旁的 `runtime-temp` 再启动 exe，绕开系统临时目录。
+3. **重新生成便携版**：
+
+```bat
+build-portable.bat
+```
+
+4. 保底方案：`run.bat`（需要本机的 `.venv` Python 环境）。
+
+> 单文件 exe 被拦截不一定是“用户没有管理员权限”；常见原因是杀毒软件对 PyInstaller 自解压的拦截、临时目录 ACL 异常、或 AI/沙箱环境限制。便携版和 `run.bat` 都不走自解压，所以更稳。
 
 ## 安卓版（手机，可安装 APK）
 
