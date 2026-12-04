@@ -192,6 +192,7 @@
 
     <div class="group">
       <div class="group-title">悬浮条（离开 App 后）</div>
+      <div class="group-hint">按住条身可以上下拖动，位置会记住；轻点条身打开 App。</div>
       <label class="row compact">
         <span class="row-text"><span class="row-label">离开 App 后顶部悬浮条</span><span class="row-sub">在其它应用上保持显示（需悬浮窗权限）</span></span>
         <input class="switch" type="checkbox" id="overlayToggle">
@@ -311,6 +312,10 @@
         <input class="color-input" type="color" id="overlayTimeColor" value="#2f6bdf" aria-label="时间数字颜色">
         <span class="color-hex" id="overlayTimeColorHex">#2F6BDF</span>
       </div>
+      <label class="row compact">
+        <span class="row-text"><span class="row-label">点击穿透（只显示，不拦触摸）</span><span class="row-sub">整条都不响应点击；位置用上面的「距屏幕顶端」调，暂停用通知栏</span></span>
+        <input class="switch" type="checkbox" id="overlayTouchThrough">
+      </label>
       <button class="row row-btn" id="overlayResetRow" type="button">
         <span class="row-icon"><svg class="icon"><use href="#i-reset"></use></svg></span>
         <span class="row-text"><span class="row-label">恢复本组默认</span><span class="row-sub">只重置悬浮条这一组，不影响应用内顶部条和任务</span></span>
@@ -503,7 +508,7 @@
       </button>
       <div class="row">
         <span class="row-icon"><svg class="icon"><use href="#i-timer"></use></svg></span>
-        <span class="row-text"><span class="row-label">版本</span><span class="row-sub">我的时钟 Android · 1.3.5</span></span>
+        <span class="row-text"><span class="row-label">版本</span><span class="row-sub">我的时钟 Android · 1.3.6</span></span>
       </div>
     </div>
 

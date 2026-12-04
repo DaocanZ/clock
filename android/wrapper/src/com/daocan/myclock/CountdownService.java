@@ -98,6 +98,11 @@ public class CountdownService extends Service {
             public void onDismiss() {
                 dismissOverlay();
             }
+
+            @Override
+            public void onDragEnd(int y) {
+                TimerStore.setOverlayDragY(CountdownService.this, y);
+            }
         });
     }
 
@@ -120,6 +125,9 @@ public class CountdownService extends Service {
             }
             try {
                 JSONObject state = new JSONObject(json);
+                if (state.optInt("topOffset", 0) != TimerStore.load(this).optInt("topOffset", 0)) {
+                    TimerStore.clearOverlayDragY(this);
+                }
                 TimerStore.save(this, state);
                 applyState(state);
             } catch (Exception e) {
@@ -345,6 +353,11 @@ public class CountdownService extends Service {
         if (!show) {
             overlay.hide();
             return;
+        }
+        try {
+            state.put("dragY", TimerStore.getOverlayDragY(this));
+        } catch (Exception e) {
+            // ignore
         }
         overlay.show();
         overlay.update(state);

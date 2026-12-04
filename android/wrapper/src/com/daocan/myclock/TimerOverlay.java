@@ -33,6 +33,7 @@ final class TimerOverlay {
         void onReset();
         void onOpenApp();
         void onDismiss();
+        void onDragEnd(int y);
     }
 
     private final Context context;
@@ -48,6 +49,12 @@ final class TimerOverlay {
     private Button resetButton;
     private TextView dismissButton;
     private boolean visible = false;
+
+    /** 拖动状态 */
+    private float downRawY = 0f;
+    private int dragStartY = 0;
+    private boolean dragging = false;
+    private boolean touchThrough = false;
 
     /** 上一帧的状态签名，内容没变就不刷新，避免每秒重排。 */
     private String key = "";
@@ -90,15 +97,47 @@ final class TimerOverlay {
                 }
             });
         }
-        View.OnClickListener openApp = new View.OnClickListener() {
+        // 整条都可以按住上下拖；没移动就算一次点击（打开 App）
+        root.setOnTouchListener(new View.OnTouchListener() {
             @Override
-            public void onClick(View v) {
-                listener.onOpenApp();
+            public boolean onTouch(View v, android.view.MotionEvent event) {
+                if (touchThrough) return false;
+                switch (event.getActionMasked()) {
+                    case android.view.MotionEvent.ACTION_DOWN:
+                        downRawY = event.getRawY();
+                        dragStartY = params == null ? 0 : params.y;
+                        dragging = false;
+                        return true;
+                    case android.view.MotionEvent.ACTION_MOVE: {
+                        if (params == null || windowManager == null) return true;
+                        float delta = event.getRawY() - downRawY;
+                        if (!dragging && Math.abs(delta) < dp(6)) return true;
+                        dragging = true;
+                        int target = (int) (dragStartY + delta);
+                        int maxY = Math.max(0, context.getResources().getDisplayMetrics().heightPixels
+                                - root.getHeight() - dp(8));
+                        params.y = Math.min(maxY, Math.max(0, target));
+                        try {
+                            windowManager.updateViewLayout(root, params);
+                        } catch (Exception e) {
+                            // ignore
+                        }
+                        return true;
+                    }
+                    case android.view.MotionEvent.ACTION_UP:
+                    case android.view.MotionEvent.ACTION_CANCEL:
+                        if (dragging) {
+                            dragging = false;
+                            if (params != null) listener.onDragEnd(params.y);
+                        } else if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
+                            listener.onOpenApp();
+                        }
+                        return true;
+                    default:
+                        return false;
+                }
             }
-        };
-        nameView.setOnClickListener(openApp);
-        chrono.setOnClickListener(openApp);
-        pausedTime.setOnClickListener(openApp);
+        });
     }
 
     void show() {
@@ -161,6 +200,8 @@ final class TimerOverlay {
         boolean showDismiss = state.optBoolean("showDismiss", true);
         int topOffset = clamp(state.optInt("topOffset", 0), 0, 200);
         String widthMode = state.optString("overlayWidth", "full");
+        touchThrough = state.optBoolean("touchThrough", false);
+        int dragY = state.optInt("dragY", -1);
         int radius = clamp(state.optInt("overlayRadius", 14), 0, 40);
         String font = state.optString("font", "system");
         String timeFont = state.optString("timeFont", "mono");
@@ -181,7 +222,7 @@ final class TimerOverlay {
                 + (running ? 0L : remaining)
                 + "|" + nameSize + "|" + timeSize + "|" + buttonSize
                 + "|" + showName + "|" + showReset + "|" + showDismiss + "|" + topOffset
-                + "|" + widthMode + "|" + radius + "|" + accentColor + "|" + overlayBgColor
+                + "|" + widthMode + "|" + radius + "|" + touchThrough + "|" + dragY + "|" + accentColor + "|" + overlayBgColor
                 + "|" + overlayOpacity + "|" + font + "|" + timeFont + "|" + weight + "|" + align
                 + "|" + lineHeight + "|" + letterSpacing + "|" + nameColorOn + "|" + nameColor
                 + "|" + timeColorOn + "|" + timeColor;
@@ -214,7 +255,8 @@ final class TimerOverlay {
             dismissButton.setVisibility(showDismiss ? View.VISIBLE : View.GONE);
         }
 
-        applyWindow(topOffset, widthMode);
+        // 拖动过程中别被每秒的刷新拉回去
+        if (!dragging) applyWindow(dragY >= 0 ? dragY : topOffset, widthMode);
         applyColors(accentColor, overlayBgColor, overlayOpacity, radius,
                 nameColorOn, nameColor, timeColorOn, timeColor);
 
@@ -258,7 +300,7 @@ final class TimerOverlay {
     }
 
     /** 整宽贴边 / 居中自适应 + 距屏幕顶端距离。 */
-    private void applyWindow(int topOffset, String widthMode) {
+    private void applyWindow(int y, String widthMode) {
         if (windowManager == null || params == null || root == null) return;
         int newWidth = "wrap".equals(widthMode)
                 ? WindowManager.LayoutParams.WRAP_CONTENT
@@ -266,11 +308,20 @@ final class TimerOverlay {
         int newGravity = "wrap".equals(widthMode)
                 ? Gravity.TOP | Gravity.CENTER_HORIZONTAL
                 : Gravity.TOP | Gravity.START;
-        int newY = dp(topOffset);
-        if (params.width == newWidth && params.gravity == newGravity && params.y == newY) return;
+        int newY = Math.max(0, y);
+        int baseFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
+        int newFlags = touchThrough
+                ? baseFlags | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                : baseFlags;
+        if (params.width == newWidth && params.gravity == newGravity
+                && params.y == newY && params.flags == newFlags) {
+            return;
+        }
         params.width = newWidth;
         params.gravity = newGravity;
         params.y = newY;
+        params.flags = newFlags;
         try {
             windowManager.updateViewLayout(root, params);
         } catch (Exception e) {

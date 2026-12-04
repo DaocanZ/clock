@@ -26,6 +26,8 @@ final class TimerStore {
     private static final String KEY_SHOW_NAME = "show_name";
     private static final String KEY_SHOW_DISMISS = "show_dismiss";
     private static final String KEY_TOP_OFFSET = "top_offset";
+    private static final String KEY_DRAG_Y = "overlay_drag_y";
+    private static final String KEY_TOUCH_THROUGH = "overlay_touch_through";
     private static final String KEY_OVERLAY_WIDTH = "overlay_width";
     private static final String KEY_OVERLAY_RADIUS = "overlay_radius";
     private static final String KEY_FONT = "overlay_font";
@@ -75,6 +77,8 @@ final class TimerStore {
             state.put("showName", p.getBoolean(KEY_SHOW_NAME, true));
             state.put("showDismiss", p.getBoolean(KEY_SHOW_DISMISS, true));
             state.put("topOffset", p.getInt(KEY_TOP_OFFSET, 0));
+            state.put("dragY", p.getInt(KEY_DRAG_Y, -1));
+            state.put("touchThrough", p.getBoolean(KEY_TOUCH_THROUGH, false));
             state.put("overlayWidth", p.getString(KEY_OVERLAY_WIDTH, "full"));
             state.put("overlayRadius", p.getInt(KEY_OVERLAY_RADIUS, 14));
             state.put("font", p.getString(KEY_FONT, "system"));
@@ -119,6 +123,7 @@ final class TimerStore {
                 .putBoolean(KEY_SHOW_NAME, state.optBoolean("showName", true))
                 .putBoolean(KEY_SHOW_DISMISS, state.optBoolean("showDismiss", true))
                 .putInt(KEY_TOP_OFFSET, state.optInt("topOffset", 0))
+                .putBoolean(KEY_TOUCH_THROUGH, state.optBoolean("touchThrough", false))
                 .putString(KEY_OVERLAY_WIDTH, state.optString("overlayWidth", "full"))
                 .putInt(KEY_OVERLAY_RADIUS, state.optInt("overlayRadius", 14))
                 .putString(KEY_FONT, state.optString("font", "system"))
@@ -186,6 +191,8 @@ final class TimerStore {
                 .remove(KEY_SHOW_NAME)
                 .remove(KEY_SHOW_DISMISS)
                 .remove(KEY_TOP_OFFSET)
+                .remove(KEY_DRAG_Y)
+                .remove(KEY_TOUCH_THROUGH)
                 .remove(KEY_OVERLAY_WIDTH)
                 .remove(KEY_OVERLAY_RADIUS)
                 .remove(KEY_FONT)
@@ -236,6 +243,19 @@ final class TimerStore {
     /** 用户点了悬浮条上的“消去”：在 App 里重新暂停/继续之前不再自动弹出。 */
     static boolean isOverlayDismissed(Context context) {
         return prefs(context).getBoolean(KEY_OVERLAY_DISMISSED, false);
+    }
+
+    /** 用户拖动悬浮条后的位置；-1 表示没拖过，按设置里的“距屏幕顶端”来。 */
+    static int getOverlayDragY(Context context) {
+        return prefs(context).getInt(KEY_DRAG_Y, -1);
+    }
+
+    static void setOverlayDragY(Context context, int y) {
+        prefs(context).edit().putInt(KEY_DRAG_Y, Math.max(0, y)).apply();
+    }
+
+    static void clearOverlayDragY(Context context) {
+        prefs(context).edit().remove(KEY_DRAG_Y).apply();
     }
 
     static void setOverlayDismissed(Context context, boolean dismissed) {

@@ -35,6 +35,7 @@
     overlayShowName: true,
     overlayShowReset: true,
     overlayShowDismiss: true,
+    overlayTouchThrough: false,
     overlayTopOffset: 0,
     overlayWidth: "full",
     overlayRadius: 14,
@@ -250,6 +251,7 @@
       "overlayShowName",
       "overlayShowReset",
       "overlayShowDismiss",
+      "overlayTouchThrough",
       "overlayNameColorOn",
       "overlayTimeColorOn",
       "topNameColorOn",
@@ -1063,6 +1065,7 @@
         showName: state.settings.overlayShowName,
         showReset: state.settings.overlayShowReset,
         showDismiss: state.settings.overlayShowDismiss,
+        touchThrough: state.settings.overlayTouchThrough,
         topOffset: state.settings.overlayTopOffset,
         overlayWidth: state.settings.overlayWidth,
         overlayRadius: state.settings.overlayRadius,
@@ -2106,6 +2109,7 @@
     if (el.overlayShowName) el.overlayShowName.checked = s.overlayShowName;
     if (el.overlayShowReset) el.overlayShowReset.checked = s.overlayShowReset;
     if (el.overlayShowDismiss) el.overlayShowDismiss.checked = s.overlayShowDismiss;
+    if (el.overlayTouchThrough) el.overlayTouchThrough.checked = s.overlayTouchThrough;
 
     applyAppearance(true);
     syncNativeTimer(true);
@@ -2240,6 +2244,7 @@
     el.overlayShowName = $("#overlayShowName");
     el.overlayShowReset = $("#overlayShowReset");
     el.overlayShowDismiss = $("#overlayShowDismiss");
+    el.overlayTouchThrough = $("#overlayTouchThrough");
     el.clearDoneRow = $("#clearDoneRow");
     el.clearAllRow = $("#clearAllRow");
     el.overlayResetRow = $("#overlayResetRow");
@@ -2367,6 +2372,7 @@
       "overlayFont", "overlayTimeFont", "overlayWeight", "overlayAlign",
       "overlayLineHeight", "overlayLetterSpacing",
       "overlayNameColorOn", "overlayNameColor", "overlayTimeColorOn", "overlayTimeColor",
+      "overlayTouchThrough",
     ],
     top: [
       "topNameSize", "topMinSize", "topMaxLines", "topTimeSize", "topButtonSize",
@@ -2609,6 +2615,9 @@
       syncNativeTimer(true);
     });
     bindSwitch(el.overlayShowDismiss, "overlayShowDismiss", function () {
+      syncNativeTimer(true);
+    });
+    bindSwitch(el.overlayTouchThrough, "overlayTouchThrough", function () {
       syncNativeTimer(true);
     });
 
