@@ -34,6 +34,8 @@ final class TimerOverlay {
         void onOpenApp();
         void onDismiss();
         void onDragEnd(int y);
+
+        void onScaleEnd(float scale);
     }
 
     private final Context context;
@@ -56,6 +58,16 @@ final class TimerOverlay {
     private boolean dragging = false;
     private boolean touchThrough = false;
 
+    /** 整体缩放（右下角手柄上下拖） */
+    private TextView gripView;
+    private float scale = 1f;
+    private boolean resizing = false;
+    private float resizeStartY = 0f;
+    private float resizeStartScale = 1f;
+
+    /** 最近一次状态，缩放重绘时复用。 */
+    private JSONObject lastState;
+
     /** 上一帧的状态签名，内容没变就不刷新，避免每秒重排。 */
     private String key = "";
 
@@ -76,6 +88,7 @@ final class TimerOverlay {
         pauseButton = view.findViewById(R.id.overlay_pause);
         resetButton = view.findViewById(R.id.overlay_reset);
         dismissButton = view.findViewById(R.id.overlay_dismiss);
+        gripView = view.findViewById(R.id.overlay_grip);
 
         pauseButton.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -97,6 +110,45 @@ final class TimerOverlay {
                 }
             });
         }
+        // 右下角手柄：上下拖 = 整体等比缩放（字号/按钮/内边距一起变）
+        if (gripView != null) {
+            gripView.setOnTouchListener(new View.OnTouchListener() {
+                @Override
+                public boolean onTouch(View v, android.view.MotionEvent event) {
+                    if (touchThrough) return false;
+                    switch (event.getActionMasked()) {
+                        case android.view.MotionEvent.ACTION_DOWN:
+                            resizeStartY = event.getRawY();
+                            resizeStartScale = scale;
+                            resizing = false;
+                            return true;
+                        case android.view.MotionEvent.ACTION_MOVE: {
+                            float delta = event.getRawY() - resizeStartY;
+                            if (!resizing && Math.abs(delta) < dp(4)) return true;
+                            resizing = true;
+                            float base = Math.max(dp(80), root.getHeight());
+                            float next = resizeStartScale * (1f + delta / base);
+                            next = (float) clampDouble(next, 0.3, 4.0);
+                            if (Math.abs(next - scale) > 0.002f) {
+                                scale = next;
+                                if (lastState != null) update(lastState);
+                            }
+                            return true;
+                        }
+                        case android.view.MotionEvent.ACTION_UP:
+                        case android.view.MotionEvent.ACTION_CANCEL:
+                            if (resizing) {
+                                resizing = false;
+                                listener.onScaleEnd(scale);
+                            }
+                            return true;
+                        default:
+                            return false;
+                    }
+                }
+            });
+        }
+
         // 整条都可以按住上下拖；没移动就算一次点击（打开 App）
         root.setOnTouchListener(new View.OnTouchListener() {
             @Override
@@ -182,6 +234,7 @@ final class TimerOverlay {
     /** 把完整状态传进来，内部自己挑字段，避免一长串位置参数。 */
     void update(JSONObject state) {
         if (!visible || root == null) return;
+        lastState = state;
 
         String name = state.optString("name", "任务");
         boolean finished = state.optBoolean("finished", false);
@@ -192,9 +245,14 @@ final class TimerOverlay {
                 : Math.max(0L, state.optLong("remainingMs", 0L));
 
         // 不做任何“舒适度”下限：用户想多小就多小，只挡住 0/负数这种非法值
-        int nameSize = Math.max(1, state.optInt("nameSize", 14));
-        int timeSize = Math.max(1, state.optInt("timeSize", 24));
-        int buttonSize = Math.max(1, state.optInt("buttonSize", 34));
+        // 整体缩放：手柄拖出来的倍数，作用在字号/按钮/内边距上
+        if (!resizing) {
+            scale = (float) clampDouble(state.optDouble("scale", 1), 0.3, 4.0);
+        }
+        float useScale = scale;
+        int nameSize = Math.max(1, Math.round(state.optInt("nameSize", 14) * useScale));
+        int timeSize = Math.max(1, Math.round(state.optInt("timeSize", 24) * useScale));
+        int buttonSize = Math.max(1, Math.round(state.optInt("buttonSize", 34) * useScale));
         boolean showName = state.optBoolean("showName", true);
         boolean showReset = state.optBoolean("showReset", true);
         boolean showDismiss = state.optBoolean("showDismiss", true);
@@ -225,9 +283,15 @@ final class TimerOverlay {
                 + "|" + widthMode + "|" + radius + "|" + touchThrough + "|" + dragY + "|" + accentColor + "|" + overlayBgColor
                 + "|" + overlayOpacity + "|" + font + "|" + timeFont + "|" + weight + "|" + align
                 + "|" + lineHeight + "|" + letterSpacing + "|" + nameColorOn + "|" + nameColor
-                + "|" + timeColorOn + "|" + timeColor;
+                + "|" + timeColorOn + "|" + timeColor + "|" + useScale;
         if (nextKey.equals(key)) return;
         key = nextKey;
+
+        root.setPadding(
+                dp(Math.round(14 * useScale)),
+                dp(Math.round(10 * useScale)),
+                dp(Math.round(10 * useScale)),
+                dp(Math.round(10 * useScale)));
 
         // 名字区域
         // 任务名永远完整显示：不设 maxLines、不省略，写多少行就多少行

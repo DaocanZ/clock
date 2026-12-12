@@ -28,6 +28,7 @@ final class TimerStore {
     private static final String KEY_TOP_OFFSET = "top_offset";
     private static final String KEY_DRAG_Y = "overlay_drag_y";
     private static final String KEY_TOUCH_THROUGH = "overlay_touch_through";
+    private static final String KEY_OVERLAY_SCALE = "overlay_scale";
     private static final String KEY_OVERLAY_WIDTH = "overlay_width";
     private static final String KEY_OVERLAY_RADIUS = "overlay_radius";
     private static final String KEY_FONT = "overlay_font";
@@ -79,6 +80,7 @@ final class TimerStore {
             state.put("topOffset", p.getInt(KEY_TOP_OFFSET, 0));
             state.put("dragY", p.getInt(KEY_DRAG_Y, -1));
             state.put("touchThrough", p.getBoolean(KEY_TOUCH_THROUGH, false));
+            state.put("scale", p.getFloat(KEY_OVERLAY_SCALE, 1f));
             state.put("overlayWidth", p.getString(KEY_OVERLAY_WIDTH, "full"));
             state.put("overlayRadius", p.getInt(KEY_OVERLAY_RADIUS, 14));
             state.put("font", p.getString(KEY_FONT, "system"));
@@ -193,6 +195,7 @@ final class TimerStore {
                 .remove(KEY_TOP_OFFSET)
                 .remove(KEY_DRAG_Y)
                 .remove(KEY_TOUCH_THROUGH)
+                .remove(KEY_OVERLAY_SCALE)
                 .remove(KEY_OVERLAY_WIDTH)
                 .remove(KEY_OVERLAY_RADIUS)
                 .remove(KEY_FONT)
@@ -252,6 +255,15 @@ final class TimerStore {
 
     static void setOverlayDragY(Context context, int y) {
         prefs(context).edit().putInt(KEY_DRAG_Y, Math.max(0, y)).apply();
+    }
+
+    /** 悬浮条整体缩放倍数（右下角手柄拖出来的）。 */
+    static float getOverlayScale(Context context) {
+        return prefs(context).getFloat(KEY_OVERLAY_SCALE, 1f);
+    }
+
+    static void setOverlayScale(Context context, float scale) {
+        prefs(context).edit().putFloat(KEY_OVERLAY_SCALE, scale).apply();
     }
 
     static void clearOverlayDragY(Context context) {

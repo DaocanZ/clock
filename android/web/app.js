@@ -2384,6 +2384,17 @@
   };
 
   function resetSettingsGroup(keys) {
+    // 悬浮条那组还要把原生的拖动位置/缩放一起还原
+    if (keys === SETTINGS_GROUPS.overlay) {
+      var bridge = nativeBridge();
+      if (bridge && typeof bridge.resetOverlayExtras === "function") {
+        try {
+          bridge.resetOverlayExtras();
+        } catch (err) {
+          /* ignore */
+        }
+      }
+    }
     keys.forEach(function (key) {
       state.settings[key] = DEFAULT_SETTINGS[key];
     });

@@ -134,6 +134,13 @@ public class MainActivity extends Activity {
             AlarmVibrator.preview(MainActivity.this, pattern);
         }
 
+        /** 恢复默认时把悬浮条的拖动位置和缩放一起还原。 */
+        @JavascriptInterface
+        public void resetOverlayExtras() {
+            TimerStore.clearOverlayDragY(MainActivity.this);
+            TimerStore.setOverlayScale(MainActivity.this, 1f);
+        }
+
         @JavascriptInterface
         public boolean canVibrate() {
             try {

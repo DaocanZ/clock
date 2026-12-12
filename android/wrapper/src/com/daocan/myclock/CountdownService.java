@@ -103,6 +103,11 @@ public class CountdownService extends Service {
             public void onDragEnd(int y) {
                 TimerStore.setOverlayDragY(CountdownService.this, y);
             }
+
+            @Override
+            public void onScaleEnd(float scale) {
+                TimerStore.setOverlayScale(CountdownService.this, scale);
+            }
         });
     }
 
@@ -356,6 +361,7 @@ public class CountdownService extends Service {
         }
         try {
             state.put("dragY", TimerStore.getOverlayDragY(this));
+            state.put("scale", TimerStore.getOverlayScale(this));
         } catch (Exception e) {
             // ignore
         }
