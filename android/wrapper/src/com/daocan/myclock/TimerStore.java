@@ -29,6 +29,10 @@ final class TimerStore {
     private static final String KEY_DRAG_Y = "overlay_drag_y";
     private static final String KEY_TOUCH_THROUGH = "overlay_touch_through";
     private static final String KEY_OVERLAY_SCALE = "overlay_scale";
+    private static final String KEY_PAD_TOP = "overlay_pad_top";
+    private static final String KEY_PAD_BOTTOM = "overlay_pad_bottom";
+    private static final String KEY_PAD_SIDE = "overlay_pad_side";
+    private static final String KEY_ROW_GAP = "overlay_row_gap";
     private static final String KEY_OVERLAY_WIDTH = "overlay_width";
     private static final String KEY_OVERLAY_RADIUS = "overlay_radius";
     private static final String KEY_FONT = "overlay_font";
@@ -81,6 +85,10 @@ final class TimerStore {
             state.put("dragY", p.getInt(KEY_DRAG_Y, -1));
             state.put("touchThrough", p.getBoolean(KEY_TOUCH_THROUGH, false));
             state.put("scale", p.getFloat(KEY_OVERLAY_SCALE, 1f));
+            state.put("padTop", p.getInt(KEY_PAD_TOP, 10));
+            state.put("padBottom", p.getInt(KEY_PAD_BOTTOM, 10));
+            state.put("padSide", p.getInt(KEY_PAD_SIDE, 14));
+            state.put("rowGap", p.getInt(KEY_ROW_GAP, 6));
             state.put("overlayWidth", p.getString(KEY_OVERLAY_WIDTH, "full"));
             state.put("overlayRadius", p.getInt(KEY_OVERLAY_RADIUS, 14));
             state.put("font", p.getString(KEY_FONT, "system"));
@@ -126,6 +134,10 @@ final class TimerStore {
                 .putBoolean(KEY_SHOW_DISMISS, state.optBoolean("showDismiss", true))
                 .putInt(KEY_TOP_OFFSET, state.optInt("topOffset", 0))
                 .putBoolean(KEY_TOUCH_THROUGH, state.optBoolean("touchThrough", false))
+                .putInt(KEY_PAD_TOP, state.optInt("padTop", 10))
+                .putInt(KEY_PAD_BOTTOM, state.optInt("padBottom", 10))
+                .putInt(KEY_PAD_SIDE, state.optInt("padSide", 14))
+                .putInt(KEY_ROW_GAP, state.optInt("rowGap", 6))
                 .putString(KEY_OVERLAY_WIDTH, state.optString("overlayWidth", "full"))
                 .putInt(KEY_OVERLAY_RADIUS, state.optInt("overlayRadius", 14))
                 .putString(KEY_FONT, state.optString("font", "system"))
@@ -196,6 +208,10 @@ final class TimerStore {
                 .remove(KEY_DRAG_Y)
                 .remove(KEY_TOUCH_THROUGH)
                 .remove(KEY_OVERLAY_SCALE)
+                .remove(KEY_PAD_TOP)
+                .remove(KEY_PAD_BOTTOM)
+                .remove(KEY_PAD_SIDE)
+                .remove(KEY_ROW_GAP)
                 .remove(KEY_OVERLAY_WIDTH)
                 .remove(KEY_OVERLAY_RADIUS)
                 .remove(KEY_FONT)

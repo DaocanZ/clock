@@ -60,6 +60,7 @@ final class TimerOverlay {
 
     /** 整体缩放（右下角手柄上下拖） */
     private TextView gripView;
+    private android.widget.LinearLayout rowView;
     private float scale = 1f;
     private boolean resizing = false;
     private float resizeStartY = 0f;
@@ -89,6 +90,7 @@ final class TimerOverlay {
         resetButton = view.findViewById(R.id.overlay_reset);
         dismissButton = view.findViewById(R.id.overlay_dismiss);
         gripView = view.findViewById(R.id.overlay_grip);
+        rowView = view.findViewById(R.id.overlay_row);
 
         pauseButton.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -168,7 +170,7 @@ final class TimerOverlay {
                         int target = (int) (dragStartY + delta);
                         int maxY = Math.max(0, context.getResources().getDisplayMetrics().heightPixels
                                 - root.getHeight() - dp(8));
-                        params.y = Math.min(maxY, Math.max(0, target));
+                        params.y = Math.min(maxY, Math.max(dp(-400), target));
                         try {
                             windowManager.updateViewLayout(root, params);
                         } catch (Exception e) {
@@ -257,7 +259,11 @@ final class TimerOverlay {
         boolean showName = state.optBoolean("showName", true);
         boolean showReset = state.optBoolean("showReset", true);
         boolean showDismiss = state.optBoolean("showDismiss", true);
-        int topOffset = Math.max(0, state.optInt("topOffset", 0));
+        int topOffset = state.optInt("topOffset", 0);
+        int padTop = state.optInt("padTop", 10);
+        int padBottom = state.optInt("padBottom", 10);
+        int padSide = state.optInt("padSide", 14);
+        int rowGap = state.optInt("rowGap", 6);
         String widthMode = state.optString("overlayWidth", "full");
         touchThrough = state.optBoolean("touchThrough", false);
         int dragY = state.optInt("dragY", -1);
@@ -284,15 +290,23 @@ final class TimerOverlay {
                 + "|" + widthMode + "|" + radius + "|" + touchThrough + "|" + dragY + "|" + accentColor + "|" + overlayBgColor
                 + "|" + overlayOpacity + "|" + font + "|" + timeFont + "|" + weight + "|" + align
                 + "|" + lineHeight + "|" + letterSpacing + "|" + nameColorOn + "|" + nameColor
-                + "|" + timeColorOn + "|" + timeColor + "|" + useScale;
+                + "|" + timeColorOn + "|" + timeColor + "|" + useScale
+                + "|" + padTop + "|" + padBottom + "|" + padSide + "|" + rowGap;
         if (nextKey.equals(key)) return;
         key = nextKey;
 
-        root.setPadding(
-                dp(Math.round(14 * useScale)),
-                dp(Math.round(10 * useScale)),
-                dp(Math.round(10 * useScale)),
-                dp(Math.round(10 * useScale)));
+        // 内边距/行间距完全按设置来（负值也允许，负的行间距会让两行叠一点）
+        root.setPadding(dp(padSide), dp(padTop), dp(padSide), dp(padBottom));
+        if (rowView != null) {
+            ViewGroup.LayoutParams rlp = rowView.getLayoutParams();
+            if (rlp instanceof ViewGroup.MarginLayoutParams) {
+                ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) rlp;
+                if (mlp.topMargin != dp(rowGap)) {
+                    mlp.topMargin = dp(rowGap);
+                    rowView.setLayoutParams(mlp);
+                }
+            }
+        }
 
         // 名字区域
         // 任务名永远完整显示：不设 maxLines、不省略，写多少行就多少行
@@ -373,7 +387,7 @@ final class TimerOverlay {
         int newGravity = "wrap".equals(widthMode)
                 ? Gravity.TOP | Gravity.CENTER_HORIZONTAL
                 : Gravity.TOP | Gravity.START;
-        int newY = Math.max(0, y);
+        int newY = Math.max(dp(-4000), y);
         int baseFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
         int newFlags = touchThrough

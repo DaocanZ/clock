@@ -39,6 +39,10 @@
     overlayTopOffset: 0,
     overlayWidth: "full",
     overlayRadius: 14,
+    overlayPadTop: 10,
+    overlayPadBottom: 10,
+    overlayPadSide: 14,
+    overlayRowGap: 6,
     overlayFont: "system",
     overlayTimeFont: "mono",
     overlayWeight: "bold",
@@ -219,7 +223,12 @@
     s.overlayNameSize = clamp(Math.round(Number(s.overlayNameSize) || 14), 1, 200);
     s.overlayTimeSize = clamp(Math.round(Number(s.overlayTimeSize) || 24), 1, 400);
     s.overlayButtonSize = clamp(Math.round(Number(s.overlayButtonSize) || 34), 1, 200);
-    s.overlayTopOffset = clamp(Math.round(Number(s.overlayTopOffset) || 0), 0, 4000);
+    s.overlayTopOffset = clamp(Math.round(Number(s.overlayTopOffset) || 0), -1000, 4000);
+    s.overlayPadTop = clamp(Math.round(Number(s.overlayPadTop) || 0), 0, 400);
+    s.overlayPadBottom = clamp(Math.round(Number(s.overlayPadBottom) || 0), 0, 400);
+    s.overlayPadSide = clamp(Math.round(Number(s.overlayPadSide) || 0), 0, 400);
+    s.overlayRowGap = clamp(
+      Math.round(isFinite(Number(s.overlayRowGap)) ? Number(s.overlayRowGap) : 6), -200, 400);
     s.overlayRadius = clamp(Math.round(Number(s.overlayRadius) || 0), 0, 200);
     if (["full", "wrap"].indexOf(s.overlayWidth) < 0) s.overlayWidth = "full";
     s.overlayLineHeight = clamp(Number(s.overlayLineHeight) || 1.3, 0.4, 5);
@@ -1068,6 +1077,10 @@
         topOffset: state.settings.overlayTopOffset,
         overlayWidth: state.settings.overlayWidth,
         overlayRadius: state.settings.overlayRadius,
+        padTop: state.settings.overlayPadTop,
+        padBottom: state.settings.overlayPadBottom,
+        padSide: state.settings.overlayPadSide,
+        rowGap: state.settings.overlayRowGap,
         font: state.settings.overlayFont,
         timeFont: state.settings.overlayTimeFont,
         weight: state.settings.overlayWeight,
@@ -2104,6 +2117,10 @@
     setRange(el.overlayButtonRange, el.overlayButtonOut, s.overlayButtonSize, "px");
     setRange(el.overlayOffsetRange, el.overlayOffsetOut, s.overlayTopOffset, "px");
     setRange(el.overlayRadiusRange, el.overlayRadiusOut, s.overlayRadius, "px");
+    setRange(el.overlayPadTopRange, el.overlayPadTopOut, s.overlayPadTop, "px");
+    setRange(el.overlayPadBottomRange, el.overlayPadBottomOut, s.overlayPadBottom, "px");
+    setRange(el.overlayPadSideRange, el.overlayPadSideOut, s.overlayPadSide, "px");
+    setRange(el.overlayRowGapRange, el.overlayRowGapOut, s.overlayRowGap, "px");
     markSegmented(el.overlayWidthSeg, "owidth", s.overlayWidth);
     if (el.overlayShowName) el.overlayShowName.checked = s.overlayShowName;
     if (el.overlayShowReset) el.overlayShowReset.checked = s.overlayShowReset;
@@ -2361,6 +2378,7 @@
       "overlayEnabled", "overlayNameSize", "overlayTimeSize", "overlayButtonSize",
       "overlayShowName", "overlayShowReset", "overlayShowDismiss", "overlayTopOffset",
       "overlayWidth", "overlayRadius", "overlayBgColor", "overlayOpacity",
+      "overlayPadTop", "overlayPadBottom", "overlayPadSide", "overlayRowGap",
       "overlayFont", "overlayTimeFont", "overlayWeight", "overlayAlign",
       "overlayLineHeight", "overlayLetterSpacing",
       "overlayNameColorOn", "overlayNameColor", "overlayTimeColorOn", "overlayTimeColor",
@@ -2584,8 +2602,12 @@
     bindRange(el.overlayNameRange, el.overlayNameOut, "overlayNameSize", "px", 1, 200);
     bindRange(el.overlayTimeRange, el.overlayTimeOut, "overlayTimeSize", "px", 1, 400);
     bindRange(el.overlayButtonRange, el.overlayButtonOut, "overlayButtonSize", "px", 1, 200);
-    bindRange(el.overlayOffsetRange, el.overlayOffsetOut, "overlayTopOffset", "px", 0, 4000);
+    bindRange(el.overlayOffsetRange, el.overlayOffsetOut, "overlayTopOffset", "px", -1000, 4000);
     bindRange(el.overlayRadiusRange, el.overlayRadiusOut, "overlayRadius", "px", 0, 200);
+    bindRange(el.overlayPadTopRange, el.overlayPadTopOut, "overlayPadTop", "px", 0, 400);
+    bindRange(el.overlayPadBottomRange, el.overlayPadBottomOut, "overlayPadBottom", "px", 0, 400);
+    bindRange(el.overlayPadSideRange, el.overlayPadSideOut, "overlayPadSide", "px", 0, 400);
+    bindRange(el.overlayRowGapRange, el.overlayRowGapOut, "overlayRowGap", "px", -200, 400);
 
     bindColor(el.accentColor, el.accentColorHex, "accentColor", "#2f6bdf", true);
     bindColor(el.overlayBgColor, el.overlayBgColorHex, "overlayBgColor", "#1b2430", false);
