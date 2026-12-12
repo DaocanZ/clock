@@ -208,25 +208,24 @@
 
     s.volume = clamp(Math.round(Number(s.volume) / 5) * 5, 0, 100);
     s.ringDuration = [-1, 0, 20, 60].indexOf(Number(s.ringDuration)) >= 0 ? Number(s.ringDuration) : 0;
-    s.topNameSize = clamp(Math.round(Number(s.topNameSize) || 14), 6, 48);
-    s.topMinSize = clamp(Math.round(Number(s.topMinSize) || 10), 2, 40);
-    if (s.topMinSize > s.topNameSize) s.topMinSize = s.topNameSize;
+    s.topNameSize = clamp(Math.round(Number(s.topNameSize) || 14), 1, 200);
+    s.topMinSize = clamp(Math.round(Number(s.topMinSize) || 10), 1, 200);
     s.topMaxLines = clamp(Math.round(Number(s.topMaxLines) || 3), 1, 6);
-    s.topTimeSize = clamp(Math.round(Number(s.topTimeSize) || 24), 10, 96);
-    s.topButtonSize = clamp(Math.round(Number(s.topButtonSize) || 34), 14, 72);
+    s.topTimeSize = clamp(Math.round(Number(s.topTimeSize) || 24), 1, 400);
+    s.topButtonSize = clamp(Math.round(Number(s.topButtonSize) || 34), 1, 200);
     s.accentColor = normalizeHex(s.accentColor, "#2f6bdf");
     s.overlayBgColor = normalizeHex(s.overlayBgColor, "#1b2430");
-    s.overlayOpacity = clamp(Math.round(Number(s.overlayOpacity) || 82), 20, 100);
-    s.overlayNameSize = clamp(Math.round(Number(s.overlayNameSize) || 14), 4, 48);
-    s.overlayTimeSize = clamp(Math.round(Number(s.overlayTimeSize) || 24), 10, 96);
-    s.overlayButtonSize = clamp(Math.round(Number(s.overlayButtonSize) || 34), 14, 72);
-    s.overlayTopOffset = clamp(Math.round(Number(s.overlayTopOffset) || 0), 0, 48);
-    s.overlayRadius = clamp(Math.round(Number(s.overlayRadius) || 0), 0, 26);
+    s.overlayOpacity = clamp(Math.round(Number(s.overlayOpacity) || 82), 0, 100);
+    s.overlayNameSize = clamp(Math.round(Number(s.overlayNameSize) || 14), 1, 200);
+    s.overlayTimeSize = clamp(Math.round(Number(s.overlayTimeSize) || 24), 1, 400);
+    s.overlayButtonSize = clamp(Math.round(Number(s.overlayButtonSize) || 34), 1, 200);
+    s.overlayTopOffset = clamp(Math.round(Number(s.overlayTopOffset) || 0), 0, 4000);
+    s.overlayRadius = clamp(Math.round(Number(s.overlayRadius) || 0), 0, 200);
     if (["full", "wrap"].indexOf(s.overlayWidth) < 0) s.overlayWidth = "full";
-    s.overlayLineHeight = clamp(Number(s.overlayLineHeight) || 1.3, 1, 3);
-    s.overlayLetterSpacing = clamp(Number(s.overlayLetterSpacing) || 0, -0.05, 0.4);
-    s.topLineHeight = clamp(Number(s.topLineHeight) || 1.3, 1, 3);
-    s.topLetterSpacing = clamp(Number(s.topLetterSpacing) || 0, -0.05, 0.4);
+    s.overlayLineHeight = clamp(Number(s.overlayLineHeight) || 1.3, 0.4, 5);
+    s.overlayLetterSpacing = clamp(Number(s.overlayLetterSpacing) || 0, -0.3, 1.5);
+    s.topLineHeight = clamp(Number(s.topLineHeight) || 1.3, 0.4, 5);
+    s.topLetterSpacing = clamp(Number(s.topLetterSpacing) || 0, -0.3, 1.5);
     ["overlayFont", "overlayTimeFont", "topFont", "topTimeFont"].forEach(function (key) {
       if (FONT_STACKS[s[key]] == null) s[key] = key.indexOf("Time") >= 0 ? "mono" : "system";
     });
@@ -241,9 +240,9 @@
     s.topNameColor = normalizeHex(s.topNameColor, "#111827");
     s.topTimeColor = normalizeHex(s.topTimeColor, "#2f6bdf");
     if (["stacked", "inline"].indexOf(s.topLayout) < 0) s.topLayout = "stacked";
-    s.timerNameSize = clamp(Math.round(Number(s.timerNameSize) || 16), 6, 48);
-    s.timerDigitsSize = clamp(Math.round(Number(s.timerDigitsSize) || 56), 16, 140);
-    s.alarmNameSize = clamp(Math.round(Number(s.alarmNameSize) || 19), 8, 48);
+    s.timerNameSize = clamp(Math.round(Number(s.timerNameSize) || 16), 1, 200);
+    s.timerDigitsSize = clamp(Math.round(Number(s.timerDigitsSize) || 56), 1, 400);
+    s.alarmNameSize = clamp(Math.round(Number(s.alarmNameSize) || 19), 1, 200);
     [
       "topAutoShrink",
       "topShowReset",
@@ -2279,13 +2278,6 @@
     if (!input) return;
     input.addEventListener("input", function () {
       var value = clamp(Number(input.value) || 0, min, max);
-      if (key === "topNameSize" && state.settings.topMinSize > value) {
-        state.settings.topMinSize = value;
-      }
-      if (key === "topMinSize" && value > state.settings.topNameSize) {
-        value = state.settings.topNameSize;
-        input.value = String(value);
-      }
       state.settings[key] = value;
       if (output) output.textContent = value + suffix;
       applyAppearance(true);
@@ -2584,22 +2576,22 @@
     bindRange(el.volumeRange, el.volumeOut, "volume", "%", 0, 100, function (value) {
       ringer.setVolume(value);
     });
-    bindRange(el.topNameRange, el.topNameOut, "topNameSize", "px", 6, 48);
-    bindRange(el.topMinRange, el.topMinOut, "topMinSize", "px", 2, 40);
-    bindRange(el.topTimeRange, el.topTimeOut, "topTimeSize", "px", 10, 96);
-    bindRange(el.topButtonRange, el.topButtonOut, "topButtonSize", "px", 14, 72);
-    bindRange(el.overlayOpacityRange, el.overlayOpacityOut, "overlayOpacity", "%", 20, 100);
-    bindRange(el.overlayNameRange, el.overlayNameOut, "overlayNameSize", "px", 4, 48);
-    bindRange(el.overlayTimeRange, el.overlayTimeOut, "overlayTimeSize", "px", 10, 96);
-    bindRange(el.overlayButtonRange, el.overlayButtonOut, "overlayButtonSize", "px", 14, 72);
-    bindRange(el.overlayOffsetRange, el.overlayOffsetOut, "overlayTopOffset", "px", 0, 48);
-    bindRange(el.overlayRadiusRange, el.overlayRadiusOut, "overlayRadius", "px", 0, 26);
+    bindRange(el.topNameRange, el.topNameOut, "topNameSize", "px", 1, 200);
+    bindRange(el.topMinRange, el.topMinOut, "topMinSize", "px", 1, 200);
+    bindRange(el.topTimeRange, el.topTimeOut, "topTimeSize", "px", 1, 400);
+    bindRange(el.topButtonRange, el.topButtonOut, "topButtonSize", "px", 1, 200);
+    bindRange(el.overlayOpacityRange, el.overlayOpacityOut, "overlayOpacity", "%", 0, 100);
+    bindRange(el.overlayNameRange, el.overlayNameOut, "overlayNameSize", "px", 1, 200);
+    bindRange(el.overlayTimeRange, el.overlayTimeOut, "overlayTimeSize", "px", 1, 400);
+    bindRange(el.overlayButtonRange, el.overlayButtonOut, "overlayButtonSize", "px", 1, 200);
+    bindRange(el.overlayOffsetRange, el.overlayOffsetOut, "overlayTopOffset", "px", 0, 4000);
+    bindRange(el.overlayRadiusRange, el.overlayRadiusOut, "overlayRadius", "px", 0, 200);
 
     bindColor(el.accentColor, el.accentColorHex, "accentColor", "#2f6bdf", true);
     bindColor(el.overlayBgColor, el.overlayBgColorHex, "overlayBgColor", "#1b2430", false);
-    bindRange(el.timerNameRange, el.timerNameOut, "timerNameSize", "px", 6, 48);
-    bindRange(el.timerDigitsRange, el.timerDigitsOut, "timerDigitsSize", "px", 16, 140);
-    bindRange(el.alarmNameRange, el.alarmNameOut, "alarmNameSize", "px", 8, 48);
+    bindRange(el.timerNameRange, el.timerNameOut, "timerNameSize", "px", 1, 200);
+    bindRange(el.timerDigitsRange, el.timerDigitsOut, "timerDigitsSize", "px", 1, 400);
+    bindRange(el.alarmNameRange, el.alarmNameOut, "alarmNameSize", "px", 1, 200);
 
     bindSwitch(el.topAutoShrink, "topAutoShrink");
     bindSwitch(el.topShowReset, "topShowReset");

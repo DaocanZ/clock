@@ -253,27 +253,28 @@ final class TimerOverlay {
         int nameSize = Math.max(1, Math.round(state.optInt("nameSize", 14) * useScale));
         int timeSize = Math.max(1, Math.round(state.optInt("timeSize", 24) * useScale));
         int buttonSize = Math.max(1, Math.round(state.optInt("buttonSize", 34) * useScale));
+        // 行距/字距/圆角/位置都按用户设的值来，只挡非法值
         boolean showName = state.optBoolean("showName", true);
         boolean showReset = state.optBoolean("showReset", true);
         boolean showDismiss = state.optBoolean("showDismiss", true);
-        int topOffset = clamp(state.optInt("topOffset", 0), 0, 200);
+        int topOffset = Math.max(0, state.optInt("topOffset", 0));
         String widthMode = state.optString("overlayWidth", "full");
         touchThrough = state.optBoolean("touchThrough", false);
         int dragY = state.optInt("dragY", -1);
-        int radius = clamp(state.optInt("overlayRadius", 14), 0, 40);
+        int radius = clamp(state.optInt("overlayRadius", 14), 0, 400);
         String font = state.optString("font", "system");
         String timeFont = state.optString("timeFont", "mono");
         String weight = state.optString("weight", "bold");
         String align = state.optString("align", "left");
-        float lineHeight = (float) clampDouble(state.optDouble("lineHeight", 1.3), 0.8, 3.0);
-        float letterSpacing = (float) clampDouble(state.optDouble("letterSpacing", 0.01), -0.1, 0.5);
+        float lineHeight = (float) clampDouble(state.optDouble("lineHeight", 1.3), 0.2, 6.0);
+        float letterSpacing = (float) clampDouble(state.optDouble("letterSpacing", 0.01), -0.5, 2.0);
         boolean nameColorOn = state.optBoolean("nameColorOn", false);
         String nameColor = state.optString("nameColor", "#f2f6ff");
         boolean timeColorOn = state.optBoolean("timeColorOn", false);
         String timeColor = state.optString("timeColor", "#2f6bdf");
         String accentColor = state.optString("accentColor", "#2f6bdf");
         String overlayBgColor = state.optString("overlayBgColor", "#1b2430");
-        int overlayOpacity = clamp(state.optInt("overlayOpacity", 82), 5, 100);
+        int overlayOpacity = clamp(state.optInt("overlayOpacity", 82), 0, 100);
 
         // 运行中不把逐秒变化的 remaining 算进签名，否则每秒都要重设 Chronometer 基准
         String nextKey = name + "|" + finished + "|" + running + "|" + endAt + "|"
@@ -398,7 +399,7 @@ final class TimerOverlay {
             boolean nameColorOn, String nameColor, boolean timeColorOn, String timeColor) {
         int accent = parseColor(accentHex, 0xFF2F6BDF);
         int bg = parseColor(bgHex, 0xFF1B2430);
-        int alpha = Math.round(clamp(opacity, 5, 100) / 100f * 255f);
+        int alpha = Math.round(clamp(opacity, 0, 100) / 100f * 255f);
 
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(Color.argb(alpha, Color.red(bg), Color.green(bg), Color.blue(bg)));
