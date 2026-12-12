@@ -1947,6 +1947,53 @@
   function setRange(input, output, value, suffix) {
     if (input) input.value = String(value);
     if (output) output.textContent = value + (suffix || "");
+    if (input && input._numBox && document.activeElement !== input._numBox) {
+      input._numBox.value = String(value);
+    }
+  }
+
+  /** 每个滑杆右边补一个可直接输入的数值框（拖动灵敏度太高，敲数字更准） */
+  function attachNumberBoxes() {
+    var ranges = document.querySelectorAll(".slider-row input[type='range']");
+    for (var i = 0; i < ranges.length; i++) {
+      var range = ranges[i];
+      if (range._numBox) continue;
+      var box = document.createElement("input");
+      box.type = "number";
+      box.className = "num-box";
+      box.min = range.min;
+      box.max = range.max;
+      box.step = range.step || "1";
+      box.value = range.value;
+      box.setAttribute("inputmode", "decimal");
+      box.setAttribute("aria-label", "直接输入数值");
+      range.parentNode.insertBefore(box, range);
+      range._numBox = box;
+
+      box.addEventListener("change", function (range, box) {
+        return function () {
+          var raw = Number(box.value);
+          if (!isFinite(raw)) {
+            box.value = range.value;
+            return;
+          }
+          var lo = Number(range.min);
+          var hi = Number(range.max);
+          var value = Math.min(hi, Math.max(lo, raw));
+          range.value = String(value);
+          range.dispatchEvent(new Event("input", { bubbles: true }));
+          range.dispatchEvent(new Event("change", { bubbles: true }));
+          // 滑杆有 step 吸附，回读真实值，避免框里显示 1.37 实际是 1.35
+          box.value = String(Number(range.value));
+        };
+      }(range, box));
+
+      range.addEventListener("input", function (box, range) {
+        return function () {
+          if (document.activeElement !== box) box.value = range.value;
+        };
+      }(box, range));
+    }
   }
 
   /* 字体/排版：两套（overlay / top）用同一套控件结构，只是 key 前缀不同 */
@@ -2257,6 +2304,14 @@
     el.overlayOffsetOut = $("#overlayOffsetOut");
     el.overlayRadiusRange = $("#overlayRadiusRange");
     el.overlayRadiusOut = $("#overlayRadiusOut");
+    el.overlayPadTopRange = $("#overlayPadTopRange");
+    el.overlayPadTopOut = $("#overlayPadTopOut");
+    el.overlayPadBottomRange = $("#overlayPadBottomRange");
+    el.overlayPadBottomOut = $("#overlayPadBottomOut");
+    el.overlayPadSideRange = $("#overlayPadSideRange");
+    el.overlayPadSideOut = $("#overlayPadSideOut");
+    el.overlayRowGapRange = $("#overlayRowGapRange");
+    el.overlayRowGapOut = $("#overlayRowGapOut");
     el.overlayShowName = $("#overlayShowName");
     el.overlayShowReset = $("#overlayShowReset");
     el.overlayShowDismiss = $("#overlayShowDismiss");
@@ -2452,6 +2507,8 @@
   }
 
   function bindEvents() {
+    attachNumberBoxes();
+
     el.addForm.addEventListener("submit", function (event) {
       event.preventDefault();
       addTask(el.addInput.value);

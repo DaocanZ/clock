@@ -1404,6 +1404,27 @@ async function main() {
       (await evalJs(`getComputedStyle(document.querySelector('#barName')).color`)) === "rgb(255, 0, 0)"
     );
 
+    // 每个滑杆都有可直接输入的数值框；四个边距也要真的能调
+    check(
+      "滑杆数量与数值框数量一致",
+      (await evalJs(`document.querySelectorAll('.slider-row input[type="range"]').length`)) ===
+        (await evalJs(`document.querySelectorAll('.slider-row input.num-box').length`))
+    );
+    await evalJs(`(() => {
+      const box = document.querySelector('#overlayPadTopRange').parentNode.querySelector('.num-box');
+      box.value = '44';
+      box.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await sleep(300);
+    check("数值框能精确设置（文字距顶边=44）", (await evalJs(`__clock.state.settings.overlayPadTop`)) === 44);
+    await evalJs(`(() => {
+      const box = document.querySelector('#overlayRowGapRange').parentNode.querySelector('.num-box');
+      box.value = '-12';
+      box.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await sleep(300);
+    check("数值框支持负数（行间距=-12）", (await evalJs(`__clock.state.settings.overlayRowGap`)) === -12);
+
     // 先把悬浮条那组改一个值，用来验证分组恢复不影响对方
     await evalJs(`(() => {
       const input = document.querySelector('#overlayNameRange');
