@@ -79,8 +79,8 @@ class NOTIFYICONDATAW(ctypes.Structure):
     ]
 
 
-def integrity_level() -> str:
-    """返回当前进程的完整性级别（Low 是不能加托盘图标的）。"""
+def _il_of(pid: int) -> str:
+    """返回指定进程的完整性级别；读不到就说明它比我们权限高。"""
     adv = ctypes.WinDLL("advapi32", use_last_error=True)
     adv.GetSidSubAuthorityCount.restype = ctypes.POINTER(ctypes.c_ubyte)
     adv.GetSidSubAuthorityCount.argtypes = [ctypes.c_void_p]
@@ -89,9 +89,9 @@ def integrity_level() -> str:
     kernel32.OpenProcess.restype = wintypes.HANDLE
     kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
 
-    hproc = kernel32.OpenProcess(0x1000, False, kernel32.GetCurrentProcessId())
+    hproc = kernel32.OpenProcess(0x1000, False, pid)
     if not hproc:
-        return "unknown"
+        return "读不到(权限比它低)"
     token = wintypes.HANDLE()
     try:
         if not adv.OpenProcessToken(hproc, 0x0008, ctypes.byref(token)):
@@ -108,6 +108,41 @@ def integrity_level() -> str:
                 0x3000: "High", 0x4000: "System"}.get(rid, hex(rid))
     finally:
         kernel32.CloseHandle(hproc)
+
+
+def integrity_level() -> str:
+    """当前进程的完整性级别（Low 不能创建托盘图标）。"""
+    return _il_of(kernel32.GetCurrentProcessId())
+
+
+def _process_name(pid: int) -> str:
+    """取进程映像名（读不到就给 PID）。"""
+    h = kernel32.OpenProcess(0x1000, False, pid)
+    if not h:
+        return f"<读不到 pid={pid}>"
+    try:
+        buf = ctypes.create_unicode_buffer(1024)
+        size = wintypes.DWORD(1024)
+        proc = ctypes.WinDLL("kernel32")
+        proc.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD,
+                                                   wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+        if proc.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
+            return Path(buf.value).name
+        return f"<未知 pid={pid}>"
+    finally:
+        kernel32.CloseHandle(h)
+
+
+def startup_report() -> str:
+    """启动诊断：自己是谁、谁把我拉起来的、各自什么权限。"""
+    import os
+    pid = os.getpid()
+    try:
+        ppid = os.getppid()
+    except OSError:
+        ppid = 0
+    parent = f"{_process_name(ppid)}(pid={ppid}, {_il_of(ppid)})" if ppid else "未知"
+    return f"启动 pid={pid} 权限={integrity_level()} | 父进程={parent}"
 
 
 def _write_ico(pixmap: QPixmap, path: Path) -> bool:

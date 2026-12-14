@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 
 from .alert import TimerAlertDialog
 from .mini_window import MiniClockWindow
-from .tray_icon import TrayIcon, integrity_level
+from .tray_icon import TrayIcon, integrity_level, startup_report
 from .task import Task, TaskManager
 from .tasks_page import TasksPage
 from .timer_page import TimerPage
@@ -64,9 +64,15 @@ class MainWindow(QMainWindow):
         act_quit = self._tray_menu.addAction("退出")
         act_quit.triggered.connect(QApplication.quit)
         tray_log = self._pick_tray_log()
+        self._tray_log_path = tray_log
         self._tray: TrayIcon | None = TrayIcon(
             icon.pixmap(64, 64), "我的时钟", self._tray_menu, self._on_tray_activated, tray_log
         )
+        try:
+            with tray_log.open("a", encoding="utf-8") as fh:
+                fh.write(startup_report() + "\n")
+        except OSError:
+            pass
         if not self._tray.add():
             error = self._tray.last_error
             self._tray = None
