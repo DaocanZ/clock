@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 
 from .alert import TimerAlertDialog
 from .mini_window import MiniClockWindow
-from .tray_icon import TrayIcon
+from .tray_icon import TrayIcon, integrity_level
 from .task import Task, TaskManager
 from .tasks_page import TasksPage
 from .timer_page import TimerPage
@@ -70,9 +70,15 @@ class MainWindow(QMainWindow):
         if not self._tray.add():
             error = self._tray.last_error
             self._tray = None
-            self.statusBar().showMessage(
-                f"托盘图标添加失败（错误码 {error}），已改为「关闭时最小化到任务栏」", 15000
-            )
+            level = integrity_level()
+            if level == "Low":
+                # 从 IDE / 沙箱 / 脚本里启动会出现这种：Windows 不允许低权限进程加托盘图标
+                self.statusBar().showMessage(
+                    "以低权限运行，系统禁止创建托盘图标；请从文件资源管理器双击 exe 启动"
+                    "（已改为「关闭时最小化到任务栏」）", 20000)
+            else:
+                self.statusBar().showMessage(
+                    f"托盘图标添加失败（错误码 {error}），已改为「关闭时最小化到任务栏」", 15000)
 
         self._tabs = QTabWidget()
         self._tabs.addTab(TasksPage(self._manager), "任务清单")
