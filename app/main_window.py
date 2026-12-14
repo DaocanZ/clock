@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QBrush, QColor, QIcon, QPainter, QPen, QPixmap
+from PySide6.QtGui import QAction, QActionGroup, QBrush, QColor, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
@@ -45,8 +45,9 @@ class MainWindow(QMainWindow):
         self._mini: MiniClockWindow | None = None
         self._tray: QSystemTrayIcon | None = None
         self._tray_notified = False
-        # 关闭窗口时：True=最小化到托盘（默认），False=直接退出
-        self._close_to_tray = True
+        # 关闭窗口时的行为：taskbar=最小化到任务栏（默认，一定找得到）
+        #                       tray=隐藏到系统托盘；quit=直接退出
+        self._close_action = "taskbar"
         icon = self._make_clock_icon()
         self.setWindowIcon(icon)
         if QSystemTrayIcon.isSystemTrayAvailable():
@@ -109,11 +110,21 @@ class MainWindow(QMainWindow):
 
         settings.addSeparator()
 
-        close_mode = settings.addAction("关闭窗口时最小化到托盘")
-        close_mode.setCheckable(True)
-        close_mode.setChecked(self._close_to_tray)
-        close_mode.setToolTip("取消勾选后，点窗口右上角的关闭会直接退出程序")
-        close_mode.toggled.connect(self._set_close_to_tray)
+        close_menu = settings.addMenu("关闭窗口时")
+        close_group = QActionGroup(self)
+        close_group.setExclusive(True)
+        for value, label, tip in (
+            ("taskbar", "最小化到任务栏", "窗口留在任务栏，随时能点回来（默认）"),
+            ("tray", "隐藏到系统托盘", "窗口不占任务栏；图标在右下角「隐藏的图标 ^」里"),
+            ("quit", "直接退出程序", "关闭即退出，正在跑的倒计时会停止"),
+        ):
+            act = QAction(label, self)
+            act.setCheckable(True)
+            act.setChecked(value == self._close_action)
+            act.setToolTip(tip)
+            act.triggered.connect(lambda _=False, v=value: self._set_close_action(v))
+            close_group.addAction(act)
+            close_menu.addAction(act)
 
         quit_action = settings.addAction("退出程序")
         quit_action.setToolTip("点窗口右上角关闭只是最小化到托盘，真正退出用这里")
@@ -192,29 +203,32 @@ class MainWindow(QMainWindow):
             self._exit_mini()
 
     def _check_tray_health(self) -> None:
+        """托盘图标没真正加上时，别让"关闭到托盘"变成一个看不见的陷阱。"""
         if self._tray is not None and self._tray.isVisible():
             return
-        self._close_to_tray = False
-        QMessageBox.warning(
-            self,
-            "托盘图标不可用",
-            "没能把图标放进系统托盘（可能被系统隐藏或通知区域异常）。\n\n"
-            "为避免出现「进程还在跑却找不到窗口」的情况，现在点关闭按钮会直接退出程序。\n"
-            "想恢复后台运行，可在「设置 → 关闭窗口时最小化到托盘」重新勾选。",
-        )
+        if self._close_action == "tray":
+            self._close_action = "taskbar"
+            self.statusBar().showMessage(
+                "系统托盘图标没能显示，关闭窗口已改为「最小化到任务栏」。", 8000
+            )
 
-    def _set_close_to_tray(self, enabled: bool) -> None:
-        self._close_to_tray = bool(enabled)
+    def _set_close_action(self, value: str) -> None:
+        self._close_action = value
 
     def closeEvent(self, event) -> None:
-        # 没有托盘图标就别硬藏着——那样会变成"进程在跑但看不见"的幽灵程序
-        if not self._close_to_tray or self._tray is None:
+        action = self._close_action
+        if action == "tray" and self._tray is None:
+            action = "taskbar"      # 没有托盘就别藏，否则就是"看不见的进程"
+        if action == "quit":
             self._manager.save()
             event.accept()
             QApplication.quit()
             return
         event.ignore()
-        self._on_minimize_to_tray()
+        if action == "tray":
+            self._on_minimize_to_tray()
+        else:
+            self.showMinimized()
 
     @staticmethod
     def _make_clock_icon(size: int = 64) -> QIcon:
