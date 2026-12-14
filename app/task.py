@@ -130,7 +130,7 @@ class TaskManager(QObject):
                 stamp = time.strftime("%Y%m%d-%H%M%S")
                 backup = self._file.with_name(f"my_clock_data.corrupt-{stamp}.json")
                 self._file.replace(backup)
-                print(f"[我的时钟] 数据文件无法解析（{exc}），已备份到 {backup}", file=sys.stderr)
+                _warn(f"[我的时钟] 数据文件无法解析（{exc}），已备份到 {backup}")
             except OSError:
                 pass
 
@@ -164,7 +164,7 @@ class TaskManager(QObject):
         except OSError as exc:
             # 不静默失败：至少留下线索（从命令行启动时能看到）
             self.save_error = f"{self._file}: {exc}"
-            print(f"[我的时钟] 保存失败 {self.save_error}", file=sys.stderr)
+            _warn(f"[我的时钟] 保存失败 {self.save_error}")
 
     def save_if_dirty(self) -> None:
         """有改动才写盘（心跳里调用，避免每秒都写文件）。"""
@@ -300,6 +300,15 @@ class TaskManager(QObject):
                 self._dirty = True
                 self.taskUpdated.emit(task)
         self._maybe_stop_ticker()
+
+
+def _warn(message: str) -> None:
+    """打印到 stderr；windowed 打包下 stderr 可能是 None，不能直接 print。"""
+    try:
+        if sys.stderr is not None:
+            print(message, file=sys.stderr)
+    except Exception:
+        pass
 
 
 def format_ms(ms: int) -> str:

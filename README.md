@@ -95,6 +95,11 @@ build.bat
 build-portable.bat
 ```
 
+   日常"改完代码直接更新"用 `update-portable.bat`：自动关掉正在运行的旧版、
+   重新打包、覆盖 `dist\MyClockPortable`、再启动新版（打包中请勿重复双击）。
+   `update-portable.bat` / `build*.bat` 等脚本**一律只用 ASCII**：cmd 按系统 OEM 代码页
+   解析 .bat，文件里写中文会变成乱码（`chcp 65001` 救不了，它只影响之后的输出）。
+
 4. 保底方案：`run.bat`（需要本机的 `.venv` Python 环境）。
 
 > 单文件 exe 被拦截不一定是“用户没有管理员权限”；常见原因是杀毒软件对 PyInstaller 自解压的拦截、临时目录 ACL 异常、或 AI/沙箱环境限制。便携版和 `run.bat` 都不走自解压，所以更稳。
