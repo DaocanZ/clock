@@ -83,13 +83,15 @@ def main() -> int:
     app.setApplicationName("MyClock")
 
     if not _is_only_instance():
-        QMessageBox.information(
-            None,
-            "我的时钟",
-            "程序已经在运行了。\n\n"
-            "它常驻在系统托盘里（点关闭按钮只是最小化，不会退出）。\n"
-            "双击托盘图标就能打开主窗口。",
-        )
+        # 已有实例在跑：直接把它的窗口叫出来，而不是只弹一句"已经在运行"
+        from app.win32msg import post_show_window
+        if not post_show_window("我的时钟"):
+            QMessageBox.information(
+                None,
+                "我的时钟",
+                "程序已经在运行了，但没找到它的窗口。\n"
+                "请在任务管理器里结束 MyClockPortable.exe 后重新启动。",
+            )
         return 0
 
     # 全局现代扁平化主题

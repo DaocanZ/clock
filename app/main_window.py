@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 
 from .alert import TimerAlertDialog
 from .mini_window import MiniClockWindow
+from .win32msg import SHOW_WINDOW_MESSAGE, message_id
 
 from .task import Task, TaskManager
 from .tasks_page import TasksPage
@@ -125,7 +126,6 @@ class MainWindow(QMainWindow):
         close_group.setExclusive(True)
         for value, label, tip in (
             ("taskbar", "最小化到任务栏", "窗口留在任务栏，随时能点回来（默认）"),
-            ("tray", "隐藏到系统托盘", "窗口不占任务栏；图标在右下角「隐藏的图标 ^」里"),
             ("quit", "直接退出程序", "关闭即退出，正在跑的倒计时会停止"),
         ):
             act = QAction(label, self)
@@ -214,6 +214,19 @@ class MainWindow(QMainWindow):
                 "或 设置 → 个性化 → 任务栏 → 选择哪些图标显示在任务栏上 → 打开「我的时钟」。\n\n"
                 "不想用托盘：设置 → 关闭窗口时 → 最小化到任务栏。",
             )
+
+    def nativeEvent(self, event_type, message):
+        """收到"显示窗口"消息（第二个实例发来的）就把窗口弄回来。"""
+        try:
+            if SHOW_WINDOW_MESSAGE and message_id(message) == SHOW_WINDOW_MESSAGE:
+                self._exit_mini()
+                self.showNormal()
+                self.raise_()
+                self.activateWindow()
+                return True, 0
+        except Exception:
+            pass
+        return super().nativeEvent(event_type, message)
 
     def _on_tray_activated(self, reason=None) -> None:
         """点托盘图标：把窗口弄回来（菜单触发时不带 reason）。"""
