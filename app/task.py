@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import time
 import uuid
@@ -76,11 +77,37 @@ class TaskManager(QObject):
 
     @staticmethod
     def _data_file() -> Path:
-        """返回持久化数据文件路径。"""
+        """返回持久化数据文件路径。
+
+        有时候进程会被系统降成低权限（Low），这时写 %APPDATA% 会 Permission denied
+        —— 表现就是"记录存不下来"。所以按可写性挑位置，而不是死认 AppData：
+        AppData → exe 同目录 → TEMP。
+        """
+        import sys
+
+        candidates: list[Path] = []
         base = QStandardPaths.writableLocation(QStandardPaths.AppDataLocation)
-        folder = Path(base)
-        folder.mkdir(parents=True, exist_ok=True)
-        return folder / "my_clock_data.json"
+        if base:
+            candidates.append(Path(base))
+        if getattr(sys, "frozen", False):
+            candidates.append(Path(sys.executable).resolve().parent)
+        else:
+            candidates.append(Path(__file__).resolve().parents[1])
+        temp = os.environ.get("TEMP")
+        if temp:
+            candidates.append(Path(temp) / "MyClock")
+
+        TaskManager._candidates = [c / "my_clock_data.json" for c in candidates]
+        for folder in candidates:
+            try:
+                folder.mkdir(parents=True, exist_ok=True)
+                probe = folder / ".write_probe"
+                probe.write_text("x", encoding="utf-8")
+                probe.unlink()
+                return folder / "my_clock_data.json"
+            except OSError:
+                continue
+        return candidates[0] / "my_clock_data.json"
 
     # ---------- 持久化 ----------
     def load(self) -> None:
@@ -92,6 +119,12 @@ class TaskManager(QObject):
           再从 remaining_ms 里扣掉（超过就归零，当作已结束，不补弹闹钟）；
         - 恢复后统一是暂停状态，不会一开机就自己继续跑。
         """
+        # 主位置没有时，去其它候选位置找（例如以前存在 AppData 里的老数据）
+        if not self._file.exists():
+            for candidate in getattr(TaskManager, "_candidates", []):
+                if candidate.exists():
+                    self._file = candidate
+                    break
         if not self._file.exists():
             return
         now = time.time()
@@ -162,7 +195,22 @@ class TaskManager(QObject):
             self._dirty = False
             self.save_error = ""
         except OSError as exc:
-            # 不静默失败：至少留下线索（从命令行启动时能看到）
+            # 写不进去（例如进程被降权）时，换一个可写位置再试一次
+            for candidate in getattr(TaskManager, "_candidates", []):
+                if candidate == self._file:
+                    continue
+                try:
+                    tmp2 = candidate.with_name(candidate.name + ".tmp")
+                    tmp2.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+                    tmp2.replace(candidate)
+                    self._file = candidate
+                    self._dirty = False
+                    self.save_error = ""
+                    _warn(f"[我的时钟] 原位置写不了（{exc}），改存到 {candidate}")
+                    return
+                except OSError:
+                    continue
+            # 全都写不了：至少留下线索
             self.save_error = f"{self._file}: {exc}"
             _warn(f"[我的时钟] 保存失败 {self.save_error}")
 
