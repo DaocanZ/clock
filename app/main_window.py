@@ -36,6 +36,10 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(MIN_WINDOW_SIZE[0], MIN_WINDOW_SIZE[1])
 
         self._manager = TaskManager(self)
+        # 退出前再落一次盘（托盘"退出"、系统关机、Ctrl+C 都会走到这里）
+        app = QApplication.instance()
+        if app is not None:
+            app.aboutToQuit.connect(self._manager.save)
         # 任何任务倒计时结束都弹出闹钟提醒
         self._manager.timerFinished.connect(self._on_timer_finished)
         self._mini: MiniClockWindow | None = None

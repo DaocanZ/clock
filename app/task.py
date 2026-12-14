@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import sys
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -11,6 +12,8 @@ from PySide6.QtCore import QObject, QStandardPaths, QTimer, Signal
 
 # 全局计时心跳间隔（毫秒）。越小显示越平滑。
 TICK_MS = 200
+# 自动保存间隔（毫秒）：跑表过程中按这个频率把进度写盘
+AUTOSAVE_MS = 3000
 # 新建任务的默认每轮倒计时时长（秒）= 10 分钟
 DEFAULT_ROUND_SECONDS = 600
 # 新建任务的默认预计完成时间（秒）= 20 分钟
@@ -34,10 +37,12 @@ class Task:
     worked_ms: int = 0                  # 实际用时累计（跨轮累加，不随重置清零）
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
     end_monotonic: float = 0.0          # 倒计时到达的单调时钟（仅在 running 时有意义）
+    end_wall: float = 0.0               # 倒计时到达的墙上时钟（epoch 秒），用于重启后恢复进度
 
     def remember_end(self) -> None:
-        """开始/继续倒计时时记录结束时刻。"""
+        """开始/继续倒计时时记录结束时刻（单调时钟 + 墙上时钟）。"""
         self.end_monotonic = time.monotonic() + self.remaining_ms / 1000.0
+        self.end_wall = time.time() + self.remaining_ms / 1000.0
 
 
 class TaskManager(QObject):
@@ -57,9 +62,16 @@ class TaskManager(QObject):
         # 小窗任务文字颜色（默认深蓝，比灰色清晰）
         self.mini_task_color: str = "#1f6feb"
         self._file = self._data_file()
+        self._dirty = False
+        self.save_error = ""                 # 有未落盘的变化
         self._tick = QTimer(self)
         self._tick.setInterval(TICK_MS)
         self._tick.timeout.connect(self._on_tick)
+        # 实时保存：跑表过程中每 3 秒把进度写盘，关掉程序也不会丢
+        self._autosave = QTimer(self)
+        self._autosave.setInterval(AUTOSAVE_MS)
+        self._autosave.timeout.connect(self._on_autosave)
+        self._autosave.start()
         self.load()
 
     @staticmethod
@@ -72,30 +84,60 @@ class TaskManager(QObject):
 
     # ---------- 持久化 ----------
     def load(self) -> None:
-        """从本地文件恢复任务清单与铃声设置。"""
+        """从本地文件恢复任务清单与铃声设置。
+
+        进度恢复规则：
+        - 普通关闭：按存盘的 remaining_ms 原样恢复；
+        - 关闭时正在跑：用 end_wall 算出关闭期间流逝的时间，补进 worked_ms，
+          再从 remaining_ms 里扣掉（超过就归零，当作已结束，不补弹闹钟）；
+        - 恢复后统一是暂停状态，不会一开机就自己继续跑。
+        """
         if not self._file.exists():
             return
+        now = time.time()
         try:
             data = json.loads(self._file.read_text(encoding="utf-8"))
             for item in data.get("tasks", []):
                 task = Task(name=str(item.get("name", "未命名任务")))
                 # 兼容旧数据键名 total_seconds
                 task.round_seconds = int(item.get("round_seconds", item.get("total_seconds", 0)))
-                task.remaining_ms = task.round_seconds * 1000
                 task.expected_seconds = int(item.get("expected_seconds", DEFAULT_EXPECTED_SECONDS))
                 task.completed = bool(item.get("completed", False))
                 task.worked_ms = int(item.get("worked_ms", 0))
+                full_ms = task.round_seconds * 1000
+                saved_remaining = item.get("remaining_ms")
+                if saved_remaining is None:
+                    task.remaining_ms = full_ms
+                else:
+                    task.remaining_ms = max(0, min(full_ms, int(saved_remaining)))
+                # 关闭时正在跑：补算这段时间
+                end_wall = float(item.get("end_wall", 0.0) or 0.0)
+                if bool(item.get("running", False)) and end_wall > 0:
+                    started_at = end_wall - task.remaining_ms / 1000.0
+                    elapsed_ms = max(0, int((now - started_at) * 1000))
+                    elapsed_ms = min(elapsed_ms, task.remaining_ms)
+                    task.worked_ms += elapsed_ms
+                    task.remaining_ms -= elapsed_ms
+                task.running = False
                 self._tasks.append(task)
             self.ringtone_path = str(data.get("ringtone", ""))
             self.mini_font_scale = float(data.get("mini_font_scale", 1.0))
             self.mini_task_color = str(data.get("mini_task_color", "#1f6feb"))
-        except (json.JSONDecodeError, OSError, ValueError):
-            # 数据损坏时忽略，保留空清单
-            pass
+            self._dirty = False
+        except (json.JSONDecodeError, OSError, ValueError) as exc:
+            # 数据损坏时不要闷声丢掉：留一份备份，方便事后捞回来
+            try:
+                stamp = time.strftime("%Y%m%d-%H%M%S")
+                backup = self._file.with_name(f"my_clock_data.corrupt-{stamp}.json")
+                self._file.replace(backup)
+                print(f"[我的时钟] 数据文件无法解析（{exc}），已备份到 {backup}", file=sys.stderr)
+            except OSError:
+                pass
 
     def save(self) -> None:
         try:
             data = {
+                "version": 2,
                 "tasks": [
                     {
                         "name": t.name,
@@ -103,6 +145,9 @@ class TaskManager(QObject):
                         "expected_seconds": t.expected_seconds,
                         "completed": t.completed,
                         "worked_ms": t.worked_ms,
+                        "remaining_ms": t.remaining_ms,
+                        "running": t.running,
+                        "end_wall": t.end_wall,
                     }
                     for t in self._tasks
                 ],
@@ -110,11 +155,24 @@ class TaskManager(QObject):
                 "mini_font_scale": self.mini_font_scale,
                 "mini_task_color": self.mini_task_color,
             }
-            self._file.write_text(
-                json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
-            )
-        except OSError:
-            pass
+            # 先写临时文件再替换：中途崩溃也不会把原数据写坏
+            tmp = self._file.with_name(self._file.name + ".tmp")
+            tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+            tmp.replace(self._file)
+            self._dirty = False
+            self.save_error = ""
+        except OSError as exc:
+            # 不静默失败：至少留下线索（从命令行启动时能看到）
+            self.save_error = f"{self._file}: {exc}"
+            print(f"[我的时钟] 保存失败 {self.save_error}", file=sys.stderr)
+
+    def save_if_dirty(self) -> None:
+        """有改动才写盘（心跳里调用，避免每秒都写文件）。"""
+        if self._dirty:
+            self.save()
+
+    def _on_autosave(self) -> None:
+        self.save_if_dirty()
 
     def set_ringtone(self, path: str | None) -> None:
         self.ringtone_path = path or ""
@@ -197,19 +255,24 @@ class TaskManager(QObject):
         if not self._tick.isActive():
             self._tick.start()
         self.taskUpdated.emit(task)
+        self.save()
 
     def pause(self, task: Task) -> None:
         if task.running:
             task.remaining_ms = max(0, int((task.end_monotonic - time.monotonic()) * 1000))
         task.running = False
+        task.end_wall = 0.0
         self._maybe_stop_ticker()
         self.taskUpdated.emit(task)
+        self.save()
 
     def reset(self, task: Task) -> None:
         task.running = False
+        task.end_wall = 0.0
         task.remaining_ms = task.round_seconds * 1000
         self._maybe_stop_ticker()
         self.taskUpdated.emit(task)
+        self.save()
 
     def _maybe_stop_ticker(self) -> None:
         if not any(t.running for t in self._tasks):
@@ -228,10 +291,13 @@ class TaskManager(QObject):
             if remaining <= 0:
                 task.remaining_ms = 0
                 task.running = False
+                task.end_wall = 0.0
                 self.taskUpdated.emit(task)
                 self.timerFinished.emit(task)
+                self.save()
             else:
                 task.remaining_ms = int(remaining)
+                self._dirty = True
                 self.taskUpdated.emit(task)
         self._maybe_stop_ticker()
 
