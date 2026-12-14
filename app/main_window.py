@@ -190,9 +190,19 @@ class MainWindow(QMainWindow):
             self._tray_notified = True
             self._tray.showMessage(
                 "我的时钟",
-                "已最小化到系统托盘，可从托盘图标恢复。",
+                "已隐藏到系统托盘，可从托盘图标恢复。",
                 QSystemTrayIcon.MessageIcon.Information,
                 1800,
+            )
+            # 托盘图标在 Win10 默认被收进「隐藏的图标 ^」，不说清楚就等于凭空消失
+            QMessageBox.information(
+                self,
+                "已隐藏到系统托盘",
+                "程序仍在后台运行，倒计时没有停。\n\n"
+                "托盘图标在右下角的「隐藏的图标 ^」里（点一下 ^ 展开）。\n"
+                "想让它常驻右下角：把里面的时钟图标拖到任务栏；\n"
+                "或 设置 → 个性化 → 任务栏 → 选择哪些图标显示在任务栏上 → 打开「我的时钟」。\n\n"
+                "不想用托盘：设置 → 关闭窗口时 → 最小化到任务栏。",
             )
 
     def _on_tray_activated(self, reason) -> None:
