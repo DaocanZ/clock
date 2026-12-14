@@ -41,7 +41,11 @@ rem Best-effort cleanup of the temp build folders.
 rmdir /s /q "%OUT%" 2>nul
 rmdir /s /q "%WRK%" 2>nul
 
-echo [4/4] Starting ...
-start "" "dist\MyClockPortable\MyClockPortable.exe"
-echo Done.
+echo [4/4] Done. Build is in dist\MyClockPortable.
+rem Do NOT auto-start the app from here: processes started by the agent shell
+rem inherit a restricted (Low integrity) token, and Windows refuses to add a
+rem tray icon for Low integrity processes (Shell_NotifyIcon -> error 5).
+echo Please start MyClockPortable.exe yourself (double-click it) so it runs
+echo with normal permissions and can create its tray icon.
+pause
 endlocal
