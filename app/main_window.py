@@ -48,6 +48,14 @@ class MainWindow(QMainWindow):
         # 任何任务倒计时结束都弹出闹钟提醒
         self._manager.timerFinished.connect(self._on_timer_finished)
         self._mini: MiniClockWindow | None = None
+        try:
+            from .diag import startup_report
+            log = Path(QStandardPaths.writableLocation(QStandardPaths.AppDataLocation)) / "startup.log"
+            log.parent.mkdir(parents=True, exist_ok=True)
+            with log.open("a", encoding="utf-8") as fh:
+                fh.write(startup_report() + "\n")
+        except Exception:
+            pass
         self._tray: QSystemTrayIcon | None = None
         self._tray_notified = False
         # 关闭窗口时的行为：taskbar=最小化到任务栏（默认，一定找得到）
