@@ -45,7 +45,13 @@ rem Reset the file integrity level: files created by a low-integrity build shell
 rem inherit a "Low" mandatory label, and Windows then runs the exe at Low
 rem integrity -- which blocks tray icons, AppData writes and TEMP extraction.
 icacls "dist\MyClockPortable" /setintegritylevel "(OI)(CI)Medium" /T >nul 2>&1
-if exist "dist\MyClock.exe" icacls "dist\MyClock.exe" /setintegritylevel Medium >nul 2>&1
+rem The two main exes are set to High on purpose: this machine's taskbar
+rem (explorer.exe) runs at High integrity, and Windows refuses tray icons for
+rem processes whose integrity level is lower than the taskbar's. Medium is
+rem therefore not enough here. Remove these two lines if the taskbar is normal
+rem (Medium) on another machine.
+if exist "dist\MyClockPortable\MyClockPortable.exe" icacls "dist\MyClockPortable\MyClockPortable.exe" /setintegritylevel High >nul 2>&1
+if exist "dist\MyClock.exe" icacls "dist\MyClock.exe" /setintegritylevel High >nul 2>&1
 
 echo [4/4] Done. Build is in dist\MyClockPortable.
 rem Do NOT auto-start the app from here: processes started by the agent shell
