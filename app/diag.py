@@ -57,6 +57,28 @@ def integrity_of(pid: int) -> str:
         _kernel32.CloseHandle(handle)
 
 
+_RANKS = {"Low": 0, "Medium": 1, "Medium+": 1, "High": 2, "System": 3}
+
+
+def rank(level_name: str) -> int:
+    """把完整性级别换成可比较的数字。"""
+    return _RANKS.get(level_name.split()[0] if level_name else "", -1)
+
+
+def taskbar_integrity() -> str:
+    """读任务栏（Shell_TrayWnd）所属进程的完整性级别。"""
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.FindWindowW.restype = wintypes.HWND
+    user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+    user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    hwnd = user32.FindWindowW("Shell_TrayWnd", None)
+    if not hwnd:
+        return "未知"
+    pid = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    return integrity_of(pid.value)
+
+
 def _whoami_line() -> str:
     try:
         out = subprocess.run(

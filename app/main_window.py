@@ -1,6 +1,7 @@
 """主窗口：聚合任务清单页与计时页，并提供铃声设置菜单。"""
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -58,9 +59,17 @@ class MainWindow(QMainWindow):
             pass
         self._tray: QSystemTrayIcon | None = None
         self._tray_notified = False
-        # 关闭窗口时的行为：taskbar=最小化到任务栏（默认，一定找得到）
-        #                       tray=隐藏到系统托盘；quit=直接退出
-        self._close_action = "taskbar"
+        # 托盘图标要求"本进程权限 >= 任务栏权限"，否则会被系统拒（UIPI）
+        try:
+            from .diag import integrity_of, rank, taskbar_integrity
+            self._own_il = integrity_of(os.getpid())
+            self._taskbar_il = taskbar_integrity()
+            self._tray_ok = rank(self._own_il) >= rank(self._taskbar_il)
+        except Exception:
+            self._own_il = self._taskbar_il = "未知"
+            self._tray_ok = True
+        # 关闭窗口时的行为：tray=隐藏到系统托盘（用户偏好）；taskbar=最小化到任务栏；quit=直接退出
+        self._close_action = "tray" if self._tray_ok else "taskbar"
         icon = self._make_clock_icon()
         self.setWindowIcon(icon)
         # 托盘用 Qt 自带实现：自写的 Win32 窗口回调在这台机器上会 0xC000041D 闪退，
@@ -80,7 +89,12 @@ class MainWindow(QMainWindow):
             self._tray.setContextMenu(self._tray_menu)
             self._tray.activated.connect(self._on_tray_activated)
             self._tray.show()
-        if self._tray is None:
+        if not self._tray_ok:
+            self.statusBar().showMessage(
+                f"程序权限 {self._own_il} < 任务栏权限 {self._taskbar_il}，"
+                "系统不允许加托盘图标，已改为「关闭时最小化到任务栏」"
+                "（用任务管理器重启资源管理器即可恢复托盘）", 25000)
+        elif self._tray is None:
             self.statusBar().showMessage(
                 "系统托盘不可用，已改为「关闭时最小化到任务栏」", 15000)
 
@@ -133,7 +147,8 @@ class MainWindow(QMainWindow):
         close_group = QActionGroup(self)
         close_group.setExclusive(True)
         for value, label, tip in (
-            ("taskbar", "最小化到任务栏", "窗口留在任务栏，随时能点回来（默认）"),
+            ("tray", "隐藏到系统托盘", "窗口不占任务栏，图标在右下角"),
+            ("taskbar", "最小化到任务栏", "窗口留在任务栏，随时能点回来"),
             ("quit", "直接退出程序", "关闭即退出，正在跑的倒计时会停止"),
         ):
             act = QAction(label, self)
@@ -251,6 +266,16 @@ class MainWindow(QMainWindow):
             )
 
     def _set_close_action(self, value: str) -> None:
+        if value == "tray" and not self._tray_ok:
+            QMessageBox.warning(
+                self,
+                "现在用不了系统托盘",
+                f"程序权限：{self._own_il}，任务栏权限：{self._taskbar_il}。\n\n"
+                "Windows 要求程序的权限不低于任务栏，否则不允许创建托盘图标。\n\n"
+                "修法：用任务管理器（普通权限打开）→ 找到「Windows 资源管理器」→ "
+                "右键「重新启动」，任务栏会回到普通权限，托盘就能用了。",
+            )
+            return
         if value == "tray" and self._tray is None:
             QMessageBox.warning(
                 self,
@@ -267,8 +292,8 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:
         action = self._close_action
-        if action == "tray" and self._tray is None:
-            action = "taskbar"      # 没有托盘就别藏，否则就是"看不见的进程"
+        if action == "tray" and (self._tray is None or not self._tray_ok):
+            action = "taskbar"      # 藏起来又没图标 = 看不见的进程，兜底成任务栏
         if action == "quit":
             self._manager.save()
             event.accept()
