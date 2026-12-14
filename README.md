@@ -76,6 +76,52 @@ python main.py
 - 写入采用「先写 .tmp 再替换」，中途崩溃不会写坏原文件；写失败会在命令行打印原因（不再静默丢掉）。
 - 恢复规则：关闭时正在跑的任务，会用保存的结束时刻算出这段时间流逝了多久，补进「实际用时」并从剩余时间里扣掉；超过零点就按已结束处理（不会一开机补弹闹钟），恢复后一律是暂停态。
 
+
+## 疑难排查：托盘图标消失 / 记录存不下来 / 单文件版报 "Could not create temporary directory!"
+
+这三件事可能**同一个原因**：**进程的完整性级别（Integrity Level）太低**。
+Windows 有一条硬规则 —— 低权限进程：
+
+- 不能给任务栏（explorer.exe）发消息 → **托盘图标加不上**，`Shell_NotifyIcon` 返回
+  `FALSE`、`GetLastError() == 5`（拒绝访问），而 `QSystemTrayIcon.isVisible()` 仍然返回 `True`，
+  极具误导性
+- 不能写 `%APPDATA%`（那里是 Medium 级）→ **记录保存失败**（`Permission denied`）
+- 不能创建 PyInstaller 单文件版的解压目录 → **原版 exe 报
+  `Could not create temporary directory!`**
+
+**关键：窗口/进程的级别由"exe 文件上的强制完整性标签"决定，不是由启动者决定。**
+所以文件一旦被打成 Low 标记，谁双击、重启多少次电脑都没用。
+
+### 怎么判断
+
+```bat
+:: 看进程级别（可用 Process Explorer 或自带诊断日志 startup.log）
+%APPDATA%\MyClock\MyClock\startup.log
+  → 自身 pid=… 权限=Low/Medium/High
+  → 父进程 pid=… 权限=…
+```
+
+### 怎么修
+
+```bat
+:: 1) 清掉文件上的 Low 标记（普通机器到这一步就够）
+icacls "dist\MyClockPortable\MyClockPortable.exe" /setintegritylevel Medium
+
+:: 2) 若任务栏本身是 High（内置管理员账户、UAC 关闭等），程序必须 >= High 才能加托盘
+icacls "dist\MyClockPortable\MyClockPortable.exe" /setintegritylevel High
+icacls "dist\MyClock.exe" /setintegritylevel High
+```
+
+`update-portable.bat` 已自动执行上面两步 —— **因为某些构建环境（例如 IDE 里的低权限沙箱）
+生成的文件会继承 Low 标记**，不重置的话每次打包都会复发。
+
+### 托盘图标的另一个前提
+
+程序的完整性级别 **≥ 任务栏的级别**，否则一律失败。判断任务栏级别：
+`explorer.exe` 所在进程的令牌级别。注意：**从高权限终端重启 explorer.exe 会把它带成
+High**（正常应为 Medium），之后就再也没有普通程序能加托盘图标 —— 修复只能注销/重启，
+或把程序也提到 High。
+
 ## 打包成 exe（无需 Python 即可运行）
 
 如果你想把程序分享给不懂代码、甚至没装 Python 的普通用户，可以用 PyInstaller 打包：
