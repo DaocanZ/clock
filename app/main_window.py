@@ -1,6 +1,7 @@
 """主窗口：聚合任务清单页与计时页，并提供铃声设置菜单。"""
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 from PySide6.QtCore import QStandardPaths, Qt, QTimer
@@ -62,18 +63,16 @@ class MainWindow(QMainWindow):
         self._tray_menu.addSeparator()
         act_quit = self._tray_menu.addAction("退出")
         act_quit.triggered.connect(QApplication.quit)
-        tray_log = Path(
-            QStandardPaths.writableLocation(QStandardPaths.AppDataLocation)
-        ) / "tray.log"
-        try:
-            tray_log.parent.mkdir(parents=True, exist_ok=True)
-        except OSError:
-            pass
+        tray_log = self._pick_tray_log()
         self._tray: TrayIcon | None = TrayIcon(
             icon.pixmap(64, 64), "我的时钟", self._tray_menu, self._on_tray_activated, tray_log
         )
         if not self._tray.add():
+            error = self._tray.last_error
             self._tray = None
+            self.statusBar().showMessage(
+                f"托盘图标添加失败（错误码 {error}），已改为「关闭时最小化到任务栏」", 15000
+            )
 
         self._tabs = QTabWidget()
         self._tabs.addTab(TasksPage(self._manager), "任务清单")
@@ -225,7 +224,35 @@ class MainWindow(QMainWindow):
             )
 
     def _set_close_action(self, value: str) -> None:
+        if value == "tray" and self._tray is None:
+            QMessageBox.warning(
+                self,
+                "托盘不可用",
+                "系统拒绝了托盘图标的注册（Shell_NotifyIcon 返回失败），\n"
+                "所以没法隐藏到托盘。\n\n"
+                "详细信息见程序目录下的 tray.log。\n"
+                "先按「最小化到任务栏」用着就行。",
+            )
+            return
         self._close_action = value
+
+    @staticmethod
+    def _pick_tray_log() -> Path:
+        """日志优先放在 exe 旁边（AppData 在个别机器上写不进去）。"""
+        candidates = []
+        if getattr(sys, "frozen", False):
+            candidates.append(Path(sys.executable).resolve().parent)
+        candidates.append(Path(QStandardPaths.writableLocation(QStandardPaths.AppDataLocation)))
+        for folder in candidates:
+            try:
+                folder.mkdir(parents=True, exist_ok=True)
+                probe = folder / ".tray_write_test"
+                probe.write_text("x", encoding="utf-8")
+                probe.unlink()
+                return folder / "tray.log"
+            except OSError:
+                continue
+        return Path("tray.log")
 
     def closeEvent(self, event) -> None:
         action = self._close_action

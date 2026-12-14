@@ -142,6 +142,7 @@ class TrayIcon(QObject):
         self._hwnd = None
         self._hicon = None
         self._added = False
+        self.last_error = 0
         self._taskbar_created = user32.RegisterWindowMessageW("TaskbarCreated")
         self._proc = WNDPROC(self._wndproc)   # 保持引用，否则回调被回收
 
@@ -202,6 +203,7 @@ class TrayIcon(QObject):
         ok = bool(shell32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(nid)))
         err = ctypes.get_last_error()
         self._added = ok
+        self.last_error = 0 if ok else err
         if ok:
             nid.uVersion = 4
             shell32.Shell_NotifyIconW(NIM_SETVERSION, ctypes.byref(nid))
@@ -224,6 +226,7 @@ class TrayIcon(QObject):
         nid.uID = 1
         shell32.Shell_NotifyIconW(NIM_DELETE, ctypes.byref(nid))
         self._added = False
+        self.last_error = 0
 
     def show_message(self, title: str, text: str) -> None:
         """气泡提示（失败也无所谓，只是提示）。"""
