@@ -14,12 +14,13 @@ from PySide6.QtWidgets import (
     QMenu,
     QMenuBar,
     QMessageBox,
+    QSystemTrayIcon,
     QTabWidget,
 )
 
 from .alert import TimerAlertDialog
 from .mini_window import MiniClockWindow
-from .tray_icon import TrayIcon, integrity_level, startup_report
+
 from .task import Task, TaskManager
 from .tasks_page import TasksPage
 from .timer_page import TimerPage
@@ -46,16 +47,16 @@ class MainWindow(QMainWindow):
         # 任何任务倒计时结束都弹出闹钟提醒
         self._manager.timerFinished.connect(self._on_timer_finished)
         self._mini: MiniClockWindow | None = None
-        self._tray: TrayIcon | None = None
+        self._tray: QSystemTrayIcon | None = None
         self._tray_notified = False
         # 关闭窗口时的行为：taskbar=最小化到任务栏（默认，一定找得到）
         #                       tray=隐藏到系统托盘；quit=直接退出
         self._close_action = "taskbar"
         icon = self._make_clock_icon()
         self.setWindowIcon(icon)
-        # 自己调 Shell_NotifyIcon 建托盘：失败会返回错误码并写日志，
-        # 不像 QSystemTrayIcon 只给一个 isVisible() 布尔值
-        self._tray_menu = QMenu(self)          # 挂在窗口上，避免被回收
+        # 托盘用 Qt 自带实现：自写的 Win32 窗口回调在这台机器上会 0xC000041D 闪退，
+        # 稳定性优先。菜单必须挂 parent，否则会被 Python 回收导致悬空指针。
+        self._tray_menu = QMenu(self)
         act_main = self._tray_menu.addAction("打开主窗口")
         act_main.triggered.connect(self._exit_mini)
         act_mini = self._tray_menu.addAction("打开小窗")
@@ -63,37 +64,16 @@ class MainWindow(QMainWindow):
         self._tray_menu.addSeparator()
         act_quit = self._tray_menu.addAction("退出")
         act_quit.triggered.connect(QApplication.quit)
-        tray_log = self._pick_tray_log()
-        try:
-            with tray_log.open("a", encoding="utf-8") as fh:
-                fh.write(startup_report() + "\n")
-        except OSError:
-            pass
-        # 托盘再重要也不能拖垮主程序：任何异常都降级为"没有托盘"
-        self._tray: TrayIcon | None = None
-        try:
-            self._tray = TrayIcon(
-                icon.pixmap(64, 64), "我的时钟", self._tray_menu, self._on_tray_activated, tray_log
-            )
-        except Exception as exc:
-            self._tray = None
-            try:
-                with tray_log.open("a", encoding="utf-8") as fh:
-                    fh.write(f"创建托盘对象失败: {exc!r}\n")
-            except OSError:
-                pass
-        if self._tray is not None and not self._tray.add():
-            error = self._tray.last_error
-            self._tray = None
-            level = integrity_level()
-            if level == "Low":
-                # 从 IDE / 沙箱 / 脚本里启动会出现这种：Windows 不允许低权限进程加托盘图标
-                self.statusBar().showMessage(
-                    "以低权限运行，系统禁止创建托盘图标；请从文件资源管理器双击 exe 启动"
-                    "（已改为「关闭时最小化到任务栏」）", 20000)
-            else:
-                self.statusBar().showMessage(
-                    f"托盘图标添加失败（错误码 {error}），已改为「关闭时最小化到任务栏」", 15000)
+        self._tray: QSystemTrayIcon | None = None
+        if QSystemTrayIcon.isSystemTrayAvailable():
+            self._tray = QSystemTrayIcon(icon, self)
+            self._tray.setToolTip("我的时钟")
+            self._tray.setContextMenu(self._tray_menu)
+            self._tray.activated.connect(self._on_tray_activated)
+            self._tray.show()
+        if self._tray is None:
+            self.statusBar().showMessage(
+                "系统托盘不可用，已改为「关闭时最小化到任务栏」", 15000)
 
         self._tabs = QTabWidget()
         self._tabs.addTab(TasksPage(self._manager), "任务清单")
@@ -218,7 +198,12 @@ class MainWindow(QMainWindow):
         self.hide()
         if self._tray is not None and not self._tray_notified:
             self._tray_notified = True
-            self._tray.show_message("我的时钟", "已隐藏到系统托盘，可从托盘图标恢复。")
+            self._tray.showMessage(
+                "我的时钟",
+                "已隐藏到系统托盘，可从托盘图标恢复。",
+                QSystemTrayIcon.MessageIcon.Information,
+                1800,
+            )
             # 托盘图标在 Win10 默认被收进「隐藏的图标 ^」，不说清楚就等于凭空消失
             QMessageBox.information(
                 self,
@@ -230,13 +215,13 @@ class MainWindow(QMainWindow):
                 "不想用托盘：设置 → 关闭窗口时 → 最小化到任务栏。",
             )
 
-    def _on_tray_activated(self) -> None:
-        """点托盘图标 / 菜单「打开主窗口」：把窗口弄回来。"""
+    def _on_tray_activated(self, reason=None) -> None:
+        """点托盘图标：把窗口弄回来（菜单触发时不带 reason）。"""
         self._exit_mini()
 
     def _check_tray_health(self) -> None:
         """托盘图标没真正加上时，别让"关闭到托盘"变成一个看不见的陷阱。"""
-        if self._tray is not None and self._tray.is_visible():
+        if self._tray is not None and self._tray.isVisible():
             return
         if self._close_action == "tray":
             self._close_action = "taskbar"
@@ -257,23 +242,7 @@ class MainWindow(QMainWindow):
             return
         self._close_action = value
 
-    @staticmethod
-    def _pick_tray_log() -> Path:
-        """日志优先放在 exe 旁边（AppData 在个别机器上写不进去）。"""
-        candidates = []
-        if getattr(sys, "frozen", False):
-            candidates.append(Path(sys.executable).resolve().parent)
-        candidates.append(Path(QStandardPaths.writableLocation(QStandardPaths.AppDataLocation)))
-        for folder in candidates:
-            try:
-                folder.mkdir(parents=True, exist_ok=True)
-                probe = folder / ".tray_write_test"
-                probe.write_text("x", encoding="utf-8")
-                probe.unlink()
-                return folder / "tray.log"
-            except OSError:
-                continue
-        return Path("tray.log")
+
 
     def closeEvent(self, event) -> None:
         action = self._close_action
