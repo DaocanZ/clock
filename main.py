@@ -45,7 +45,38 @@ def _is_only_instance() -> bool:
         return True
 
 
+def _crash_log_path():
+    from pathlib import Path as _P
+    if getattr(sys, "frozen", False):
+        return _P(sys.executable).resolve().parent / "crash.log"
+    return _P(__file__).resolve().parent / "crash.log"
+
+
+def _install_crash_log() -> None:
+    """windowed 版没有控制台，把 stdout/stderr 和未捕获异常都写进 crash.log。"""
+    import traceback
+    try:
+        if sys.stderr is None or sys.stdout is None:
+            fh = open(_crash_log_path(), "a", encoding="utf-8", buffering=1)
+            if sys.stderr is None:
+                sys.stderr = fh
+            if sys.stdout is None:
+                sys.stdout = fh
+    except OSError:
+        pass
+
+    def hook(exc_type, exc, tb):
+        try:
+            with open(_crash_log_path(), "a", encoding="utf-8") as fh:
+                fh.write("".join(traceback.format_exception(exc_type, exc, tb)))
+        except OSError:
+            pass
+
+    sys.excepthook = hook
+
+
 def main() -> int:
+    _install_crash_log()
     app = QApplication(sys.argv)
     # 固定应用名，确保持久化数据路径稳定（窗口标题另行设置）
     app.setOrganizationName("MyClock")

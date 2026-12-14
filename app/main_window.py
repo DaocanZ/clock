@@ -64,16 +64,25 @@ class MainWindow(QMainWindow):
         act_quit = self._tray_menu.addAction("退出")
         act_quit.triggered.connect(QApplication.quit)
         tray_log = self._pick_tray_log()
-        self._tray_log_path = tray_log
-        self._tray: TrayIcon | None = TrayIcon(
-            icon.pixmap(64, 64), "我的时钟", self._tray_menu, self._on_tray_activated, tray_log
-        )
         try:
             with tray_log.open("a", encoding="utf-8") as fh:
                 fh.write(startup_report() + "\n")
         except OSError:
             pass
-        if not self._tray.add():
+        # 托盘再重要也不能拖垮主程序：任何异常都降级为"没有托盘"
+        self._tray: TrayIcon | None = None
+        try:
+            self._tray = TrayIcon(
+                icon.pixmap(64, 64), "我的时钟", self._tray_menu, self._on_tray_activated, tray_log
+            )
+        except Exception as exc:
+            self._tray = None
+            try:
+                with tray_log.open("a", encoding="utf-8") as fh:
+                    fh.write(f"创建托盘对象失败: {exc!r}\n")
+            except OSError:
+                pass
+        if self._tray is not None and not self._tray.add():
             error = self._tray.last_error
             self._tray = None
             level = integrity_level()

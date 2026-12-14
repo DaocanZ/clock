@@ -212,14 +212,16 @@ class TrayIcon(QObject):
 
     def _load_icon(self) -> bool:
         ico = self._log.with_name("myclock_tray.ico")
-        if not _write_ico(self._pixmap, ico):
-            self._write("写 ico 文件失败")
-            return False
-        self._hicon = user32.LoadImageW(None, str(ico), IMAGE_ICON, 0, 0, LR_LOADFROMFILE)
-        if not self._hicon:
+        if _write_ico(self._pixmap, ico):
+            self._hicon = user32.LoadImageW(None, str(ico), IMAGE_ICON, 0, 0, LR_LOADFROMFILE)
+            if self._hicon:
+                return True
             self._write(f"LoadImage 失败 err={ctypes.get_last_error()}")
-            return False
-        return True
+        else:
+            self._write("写 ico 文件失败，改用系统默认图标")
+        # 退路：用系统默认应用图标，保证托盘至少能出来
+        self._hicon = user32.LoadIconW(None, 32512)
+        return bool(self._hicon)
 
     # ---------- 添加 / 移除 ----------
     def add(self) -> bool:
@@ -285,19 +287,40 @@ class TrayIcon(QObject):
             self._write(f"弹出菜单失败: {exc!r}")
 
     def _wndproc(self, hwnd, msg, wparam, lparam):
+        """窗口回调：绝对不能抛异常。
+
+        0xC000041D（STATUS_FATAL_USER_CALLBACK_EXCEPTION）就是在这里抛出去导致的，
+        打包版没有控制台，表现为"未响应→闪退"。
+        """
         try:
-            if msg == WM_TRAY:
-                if lparam == WM_CONTEXTMENU:
+            message = int(msg or 0)
+            if message == WM_TRAY:
+                event = int(lparam or 0)
+                if event == WM_CONTEXTMENU:
                     self._show_context_menu()
                     return 0
-                if lparam in (NIN_SELECT, NIN_KEYSELECT, WM_LBUTTONUP):
+                if event in (NIN_SELECT, NIN_KEYSELECT, WM_LBUTTONUP):
                     self._on_activate()
                     return 0
-            elif self._taskbar_created and msg == self._taskbar_created:
-                # explorer 重启了，把图标补回去
+            elif self._taskbar_created and message == self._taskbar_created:
                 self._added = False
-                self.add()
+                self.add()          # explorer 重启后把图标补回去
                 return 0
-        except Exception as exc:            # 回调里绝不能抛
-            self._write(f"回调异常: {exc!r}")
-        return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
+        except Exception as exc:
+            self._write(f"回调异常（已吞掉）: {exc!r}")
+        return self._default_proc(hwnd, msg, wparam, lparam)
+
+    @staticmethod
+    def _default_proc(hwnd, msg, wparam, lparam):
+        """调用 DefWindowProc；参数一律按 ctypes 类型传，失败就按系统默认返回。"""
+        try:
+            result = user32.DefWindowProcW(
+                ctypes.c_void_p(int(hwnd or 0)),
+                ctypes.c_uint(int(msg or 0)),
+                ctypes.c_size_t(int(wparam or 0)),
+                ctypes.c_ssize_t(int(lparam or 0)),
+            )
+            return int(result or 0)
+        except Exception:
+            # 极少数情况下取不到原值，至少别把异常抛回内核
+            return 1 if int(msg or 0) == 0x0081 else 0   # WM_NCCREATE 需要返回 TRUE
