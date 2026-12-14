@@ -1,7 +1,9 @@
 """主窗口：聚合任务清单页与计时页，并提供铃声设置菜单。"""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QTimer
+from pathlib import Path
+
+from PySide6.QtCore import QStandardPaths, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QBrush, QColor, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
@@ -11,12 +13,12 @@ from PySide6.QtWidgets import (
     QMenu,
     QMenuBar,
     QMessageBox,
-    QSystemTrayIcon,
     QTabWidget,
 )
 
 from .alert import TimerAlertDialog
 from .mini_window import MiniClockWindow
+from .tray_icon import TrayIcon
 from .task import Task, TaskManager
 from .tasks_page import TasksPage
 from .timer_page import TimerPage
@@ -43,27 +45,35 @@ class MainWindow(QMainWindow):
         # 任何任务倒计时结束都弹出闹钟提醒
         self._manager.timerFinished.connect(self._on_timer_finished)
         self._mini: MiniClockWindow | None = None
-        self._tray: QSystemTrayIcon | None = None
+        self._tray: TrayIcon | None = None
         self._tray_notified = False
         # 关闭窗口时的行为：taskbar=最小化到任务栏（默认，一定找得到）
         #                       tray=隐藏到系统托盘；quit=直接退出
         self._close_action = "taskbar"
         icon = self._make_clock_icon()
         self.setWindowIcon(icon)
-        if QSystemTrayIcon.isSystemTrayAvailable():
-            self._tray = QSystemTrayIcon(icon, self)
-            self._tray.setToolTip("我的时钟")
-            tray_menu = QMenu()
-            act_main = tray_menu.addAction("打开主窗口")
-            act_main.triggered.connect(self._exit_mini)
-            act_mini = tray_menu.addAction("打开小窗")
-            act_mini.triggered.connect(self._enter_mini)
-            tray_menu.addSeparator()
-            act_quit = tray_menu.addAction("退出")
-            act_quit.triggered.connect(QApplication.quit)
-            self._tray.setContextMenu(tray_menu)
-            self._tray.activated.connect(self._on_tray_activated)
-            self._tray.show()
+        # 自己调 Shell_NotifyIcon 建托盘：失败会返回错误码并写日志，
+        # 不像 QSystemTrayIcon 只给一个 isVisible() 布尔值
+        self._tray_menu = QMenu(self)          # 挂在窗口上，避免被回收
+        act_main = self._tray_menu.addAction("打开主窗口")
+        act_main.triggered.connect(self._exit_mini)
+        act_mini = self._tray_menu.addAction("打开小窗")
+        act_mini.triggered.connect(self._enter_mini)
+        self._tray_menu.addSeparator()
+        act_quit = self._tray_menu.addAction("退出")
+        act_quit.triggered.connect(QApplication.quit)
+        tray_log = Path(
+            QStandardPaths.writableLocation(QStandardPaths.AppDataLocation)
+        ) / "tray.log"
+        try:
+            tray_log.parent.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass
+        self._tray: TrayIcon | None = TrayIcon(
+            icon.pixmap(64, 64), "我的时钟", self._tray_menu, self._on_tray_activated, tray_log
+        )
+        if not self._tray.add():
+            self._tray = None
 
         self._tabs = QTabWidget()
         self._tabs.addTab(TasksPage(self._manager), "任务清单")
@@ -188,12 +198,7 @@ class MainWindow(QMainWindow):
         self.hide()
         if self._tray is not None and not self._tray_notified:
             self._tray_notified = True
-            self._tray.showMessage(
-                "我的时钟",
-                "已隐藏到系统托盘，可从托盘图标恢复。",
-                QSystemTrayIcon.MessageIcon.Information,
-                1800,
-            )
+            self._tray.show_message("我的时钟", "已隐藏到系统托盘，可从托盘图标恢复。")
             # 托盘图标在 Win10 默认被收进「隐藏的图标 ^」，不说清楚就等于凭空消失
             QMessageBox.information(
                 self,
@@ -205,16 +210,13 @@ class MainWindow(QMainWindow):
                 "不想用托盘：设置 → 关闭窗口时 → 最小化到任务栏。",
             )
 
-    def _on_tray_activated(self, reason) -> None:
-        if reason in (
-            QSystemTrayIcon.ActivationReason.Trigger,
-            QSystemTrayIcon.ActivationReason.DoubleClick,
-        ):
-            self._exit_mini()
+    def _on_tray_activated(self) -> None:
+        """点托盘图标 / 菜单「打开主窗口」：把窗口弄回来。"""
+        self._exit_mini()
 
     def _check_tray_health(self) -> None:
         """托盘图标没真正加上时，别让"关闭到托盘"变成一个看不见的陷阱。"""
-        if self._tray is not None and self._tray.isVisible():
+        if self._tray is not None and self._tray.is_visible():
             return
         if self._close_action == "tray":
             self._close_action = "taskbar"
